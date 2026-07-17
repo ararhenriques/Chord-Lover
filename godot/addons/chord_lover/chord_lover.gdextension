@@ -1,0 +1,12 @@
+[configuration]
+
+entry_symbol = "chord_lover_library_init"
+compatibility_minimum = "4.5"
+reloadable = true
+
+[libraries]
+
+windows.debug.x86_64 = "res://addons/chord_lover/bin/Debug/chord_lover_godot.dll"
+windows.release.x86_64 = "res://addons/chord_lover/bin/Release/chord_lover_godot.dll"
+android.debug.arm64 = "res://addons/chord_lover/bin/android/Debug/arm64-v8a/libchord_lover_godot.so"
+android.release.arm64 = "res://addons/chord_lover/bin/android/Release/arm64-v8a/libchord_lover_godot.so"

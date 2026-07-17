@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#202329"/>
+      <stop offset="1" stop-color="#17191d"/>
+    </linearGradient>
+    <linearGradient id="keyFill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#444950"/>
+      <stop offset="1" stop-color="#30343a"/>
+    </linearGradient>
+    <linearGradient id="tonicFill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffad79"/>
+      <stop offset="1" stop-color="#ff855f"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000000" flood-opacity="0.34"/>
+    </filter>
+    <path id="hexKey" d="M -43 -98 Q -55 -98 -62 -87 L -106 -15 Q -114 0 -106 15 L -62 87 Q -55 98 -43 98 L 43 98 Q 55 98 62 87 L 106 15 Q 114 0 106 -15 L 62 -87 Q 55 -98 43 -98 Z"/>
+    <style>
+      .ui { font-family: Inter, Arial, sans-serif; }
+      .button { fill:#30343a; stroke:#5d626b; stroke-width:2; }
+      .buttonText { fill:#f0f1f3; font-size:23px; font-weight:600; text-anchor:middle; }
+      .degree { fill:#f5f6f7; font-size:48px; font-weight:650; text-anchor:middle; dominant-baseline:middle; }
+      .tonicDegree { fill:#1d2025; font-size:52px; font-weight:750; text-anchor:middle; dominant-baseline:middle; }
+      .caption { fill:#aeb3bb; font-size:21px; letter-spacing:0.5px; }
+    </style>
+  </defs>
+
+  <rect width="1600" height="900" fill="url(#background)"/>
+
+  <g class="ui">
+    <!-- Minimal top row, included only to show the keyboard's relationship to the existing controls. -->
+    <g transform="translate(52 42)">
+      <rect class="button" width="134" height="64" rx="31"/>
+      <text class="buttonText" x="67" y="40">KEY</text>
+      <rect class="button" x="150" width="134" height="64" rx="31"/>
+      <text class="buttonText" x="217" y="40">SOUND</text>
+      <rect class="button" x="300" width="108" height="64" rx="31"/>
+      <text class="buttonText" x="354" y="40">FX</text>
+      <rect class="button" x="424" width="134" height="64" rx="31"/>
+      <text class="buttonText" x="491" y="40">CHORD</text>
+    </g>
+    <g transform="translate(1230 42)">
+      <rect class="button" width="134" height="64" rx="31"/>
+      <text class="buttonText" x="67" y="40">RECORD</text>
+      <circle class="button" cx="176" cy="32" r="32"/>
+      <path d="M176 16 V48 M160 32 H192" stroke="#f0f1f3" stroke-width="4" stroke-linecap="round"/>
+      <circle class="button" cx="254" cy="32" r="32"/>
+      <path d="M254 18 L266 24 L268 38 L258 48 L244 44 L238 32 L244 20 Z" fill="none" stroke="#f0f1f3" stroke-width="3"/>
+    </g>
+
+    <!-- Left-hand color wheel remains isolated from right-thumb chord playing. -->
+    <g transform="translate(292 532)">
+      <circle r="176" fill="#24282e" stroke="#5d626b" stroke-width="3"/>
+      <circle r="133" fill="none" stroke="#ff966d" stroke-width="34" stroke-dasharray="76 16"/>
+      <circle r="69" fill="#343840" stroke="#7a8089" stroke-width="3"/>
+      <circle cx="0" cy="-94" r="15" fill="#f6f7f8"/>
+      <text x="0" y="8" fill="#f2f3f4" text-anchor="middle" font-size="23" font-weight="650">COLOR</text>
+      <text x="0" y="225" class="caption" text-anchor="middle">LEFT THUMB</text>
+    </g>
+
+    <g transform="translate(520 286)">
+      <text fill="#ff966d" font-size="22" font-weight="700" letter-spacing="3">HALO</text>
+      <text y="48" fill="#f2f3f4" font-size="34" font-weight="650">Compact seven-key cluster</text>
+      <text y="88" class="caption">Tonic in the center.</text>
+      <text y="121" class="caption">Every degree is one short thumb move away.</text>
+      <text y="154" class="caption">The outer ring follows the circle of fifths.</text>
+      <g transform="translate(0 202)">
+        <circle cx="8" cy="0" r="7" fill="#ff966d"/>
+        <text x="30" y="7" class="caption">equal-size touch targets</text>
+        <circle cx="8" cy="38" r="7" fill="#ff966d"/>
+        <text x="30" y="45" class="caption">short maximum travel distance</text>
+        <circle cx="8" cy="76" r="7" fill="#ff966d"/>
+        <text x="30" y="83" class="caption">mirrorable for left-handed play</text>
+      </g>
+    </g>
+
+    <!-- Approximate right-thumb sweep zone. -->
+    <ellipse cx="1280" cy="590" rx="260" ry="270" fill="#ff966d" fill-opacity="0.025"
+      stroke="#ff966d" stroke-opacity="0.28" stroke-width="3" stroke-dasharray="12 14"/>
+    <text x="1050" y="875" class="caption">RIGHT-THUMB REACH ZONE</text>
+
+    <!-- Six outer keys form a circle-of-fifths ring around the tonic. -->
+    <g filter="url(#shadow)">
+      <g transform="translate(1280 426)">
+        <use href="#hexKey" transform="scale(.72)" fill="url(#keyFill)" stroke="#747a83" stroke-width="4"/>
+        <text class="degree" y="2">IV</text>
+      </g>
+      <g transform="translate(1422 508)">
+        <use href="#hexKey" transform="scale(.72)" fill="url(#keyFill)" stroke="#747a83" stroke-width="4"/>
+        <text class="degree" y="2">VII</text>
+      </g>
+      <g transform="translate(1422 672)">
+        <use href="#hexKey" transform="scale(.72)" fill="url(#keyFill)" stroke="#747a83" stroke-width="4"/>
+        <text class="degree" y="2">III</text>
+      </g>
+      <g transform="translate(1280 754)">
+        <use href="#hexKey" transform="scale(.72)" fill="url(#keyFill)" stroke="#747a83" stroke-width="4"/>
+        <text class="degree" y="2">VI</text>
+      </g>
+      <g transform="translate(1138 672)">
+        <use href="#hexKey" transform="scale(.72)" fill="url(#keyFill)" stroke="#747a83" stroke-width="4"/>
+        <text class="degree" y="2">II</text>
+      </g>
+      <g transform="translate(1138 508)">
+        <use href="#hexKey" transform="scale(.72)" fill="url(#keyFill)" stroke="#747a83" stroke-width="4"/>
+        <text class="degree" y="2">V</text>
+      </g>
+      <g transform="translate(1280 590)">
+        <use href="#hexKey" transform="scale(.72)" fill="url(#tonicFill)" stroke="#ffc2a5" stroke-width="5"/>
+        <text class="tonicDegree" y="-9">I</text>
+        <text x="0" y="40" fill="#44251c" font-size="16" font-weight="750" text-anchor="middle" letter-spacing="2">TONIC</text>
+      </g>
+    </g>
+
+    <path d="M1128 375 C1210 318 1354 318 1436 375" fill="none" stroke="#aeb3bb" stroke-opacity="0.46" stroke-width="2"/>
+    <text x="1280" y="300" class="caption" text-anchor="middle">IV → VII → III → VI → II → V</text>
+  </g>
+</svg>

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <clipPath id="heart-clip">
+      <path d="M256 432C224 398 78 308 78 183C78 105 132 66 192 73C224 77 245 96 256 118C267 96 288 77 320 73C380 66 434 105 434 183C434 308 288 398 256 432Z"/>
+    </clipPath>
+  </defs>
+
+  <rect width="512" height="512" rx="112" fill="#121418"/>
+
+  <!-- The four broad Lover-layout chord areas form one continuous heart. -->
+  <path d="M256 432C224 398 78 308 78 183C78 105 132 66 192 73C224 77 245 96 256 118C267 96 288 77 320 73C380 66 434 105 434 183C434 308 288 398 256 432Z"
+        fill="#e9e5dc"/>
+
+  <!-- Lover's vertical, diagonal, and horizontal divisions. -->
+  <g clip-path="url(#heart-clip)" fill="none" stroke="#121418" stroke-width="16" stroke-linecap="round">
+    <path d="M196 80V280"/>
+    <path d="M256 119L315 285"/>
+    <path d="M330 190H448"/>
+  </g>
+
+  <!-- Raised 2, 4, and 6 keys continue along the three division axes. -->
+  <rect x="174" y="258" width="44" height="212" rx="18" fill="#c9c5bc"/>
+  <rect x="281" y="250" width="46" height="190" rx="18" fill="#ff8a65"
+        transform="rotate(-37 304 345)"/>
+  <rect x="326" y="168" width="150" height="44" rx="18" fill="#c9c5bc"/>
+</svg>

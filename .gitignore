@@ -1,0 +1,14 @@
+.codex-remote-attachments/
+.godot/
+.tools/
+.vs/
+build/
+build-*/
+builds/
+Testing/
+out/
+native/bin/
+native/gen/
+godot/addons/chord_lover/bin/
+*.user
+*.VC.db
