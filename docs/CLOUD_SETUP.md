@@ -2,7 +2,26 @@
 
 This guide configures a reusable Linux x86_64 Codex Cloud environment for native C++ development, audits, and Android cross-compilation. Read [ENVIRONMENT_REQUIREMENTS.md](ENVIRONMENT_REQUIREMENTS.md) before publishing the environment; it records the workflows that are still blocked or local-only.
 
-## Before creating the environment
+## Rootless cloud audit
+
+For audit tasks set the install script to `bash scripts/cloud-setup.sh --audit`.
+Use the same command to repeat verification. Skip the full installer and its
+start skill below. No package installation, network download, profile update
+or Android setup is required.
+
+Use a Linux image with Bash, Git, GNU tar and coreutils, G++ with C++17,
+GNU ar, Python 3 and Godot 4.7 on PATH. Each run prints tool versions and
+extracts the committed native and Godot sources at HEAD into a fresh
+directory under /tmp. Uncommitted application changes are excluded.
+The directory retains build outputs, demo.wav and test logs for inspection.
+
+A successful audit requires the native tests, a non-silent stereo 48 kHz
+16-bit WAV and passing gesture, icon and sound designer tests. Godot can
+log Linux extension loading errors. Smoke and recording tests require
+that extension and are explicitly skipped. This audit does not verify
+the full application or Android builds.
+
+## Before creating the full build environment
 
 Codex Cloud checks out GitHub, not this computer's OneDrive working tree. The audited application baseline is commit `6ed4d2e` (`Advance Chord Lover to 0.44.1`). Confirm that this commit and the cloud-setup commit containing this document are present on the selected remote branch.
 
@@ -14,7 +33,7 @@ Codex Cloud checks out GitHub, not this computer's OneDrive working tree. The au
 
 Do not create a cloud environment from a stale branch and assume it represents the current app.
 
-## Exact Codex Cloud configuration
+## Full build configuration (requires root or passwordless sudo)
 
 In ChatGPT/Codex, open **Settings > Codex Cloud > Environments > Create environment**. Enter the following values.
 

@@ -23,6 +23,14 @@ readonly INSTALL_EXPORT_TEMPLATES="${CHORD_LOVER_INSTALL_EXPORT_TEMPLATES:-0}"
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
+# Dispatch before the full installer reads HOME or creates any directories.
+if [[ $# -eq 1 && $1 == --audit ]]; then
+    exec bash "$SCRIPT_DIR/cloud-audit.sh"
+elif (( $# )); then
+    echo "Usage: bash scripts/cloud-setup.sh [--audit]" >&2
+    exit 2
+fi
+
 TOOLS_ROOT="${CHORD_LOVER_TOOLS_ROOT:-${HOME}/.local/share/chord-lover}"
 DEPS_ROOT="${TOOLS_ROOT}/sources"
 CACHE_ROOT="${XDG_CACHE_HOME:-${HOME}/.cache}/chord-lover"
