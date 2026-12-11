@@ -222,6 +222,33 @@ void ChordSynthStream::set_reverb(int type, float mix, float size, float damping
     engine_->set_effects(effects);
 }
 
+void ChordSynthStream::set_reverb_extended(
+    int type,
+    float mix,
+    float size,
+    float damping,
+    float decay_ms,
+    float pre_delay_ms,
+    float low_cut_hz,
+    float high_cut_hz,
+    float tone,
+    float gain_db,
+    bool late_reflections) noexcept {
+    auto effects = engine_->patch().effects;
+    effects.reverb_type = reverb_type_from_int(type);
+    effects.reverb_mix = mix;
+    effects.reverb_size = size;
+    effects.reverb_damping = damping;
+    effects.reverb_decay_ms = decay_ms;
+    effects.reverb_pre_delay_ms = pre_delay_ms;
+    effects.reverb_low_cut_hz = low_cut_hz;
+    effects.reverb_high_cut_hz = high_cut_hz;
+    effects.reverb_tone = tone;
+    effects.reverb_gain_db = gain_db;
+    effects.reverb_late_reflections = late_reflections;
+    engine_->set_effects(effects);
+}
+
 void ChordSynthStream::set_compressor(float mix, float threshold_db, float ratio,
     float attack_seconds, float release_seconds, float knee_db, float makeup_db) noexcept {
     auto effects = engine_->patch().effects;
@@ -370,6 +397,14 @@ void ChordSynthStream::set_chord_note_count(int note_count) noexcept {
 
 int ChordSynthStream::get_chord_note_count() const noexcept {
     return static_cast<int>(engine_->chord_note_count());
+}
+
+void ChordSynthStream::set_chord_humanize_ms(float milliseconds) noexcept {
+    engine_->set_chord_humanize_ms(milliseconds);
+}
+
+float ChordSynthStream::get_chord_humanize_ms() const noexcept {
+    return engine_->chord_humanize_ms();
 }
 
 void ChordSynthStream::set_max_voices(int voice_count) noexcept {
@@ -649,6 +684,10 @@ void ChordSynthStream::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_delay", "mix", "time", "feedback"), &ChordSynthStream::set_delay);
     ClassDB::bind_method(D_METHOD("set_reverb", "type", "mix", "size", "damping"), &ChordSynthStream::set_reverb);
     ClassDB::bind_method(
+        D_METHOD("set_reverb_extended", "type", "mix", "size", "damping", "decay_ms",
+            "pre_delay_ms", "low_cut_hz", "high_cut_hz", "tone", "gain_db", "late_reflections"),
+        &ChordSynthStream::set_reverb_extended);
+    ClassDB::bind_method(
         D_METHOD("set_compressor", "mix", "threshold_db", "ratio", "attack_seconds",
             "release_seconds", "knee_db", "makeup_db"),
         &ChordSynthStream::set_compressor);
@@ -683,6 +722,8 @@ void ChordSynthStream::_bind_methods() {
     ClassDB::bind_method(D_METHOD("is_voice_leading"), &ChordSynthStream::is_voice_leading);
     ClassDB::bind_method(D_METHOD("set_chord_note_count", "note_count"), &ChordSynthStream::set_chord_note_count);
     ClassDB::bind_method(D_METHOD("get_chord_note_count"), &ChordSynthStream::get_chord_note_count);
+    ClassDB::bind_method(D_METHOD("set_chord_humanize_ms", "milliseconds"), &ChordSynthStream::set_chord_humanize_ms);
+    ClassDB::bind_method(D_METHOD("get_chord_humanize_ms"), &ChordSynthStream::get_chord_humanize_ms);
     ClassDB::bind_method(D_METHOD("set_max_voices", "voice_count"), &ChordSynthStream::set_max_voices);
     ClassDB::bind_method(D_METHOD("get_max_voices"), &ChordSynthStream::get_max_voices);
     ClassDB::bind_method(D_METHOD("set_bpm", "bpm"), &ChordSynthStream::set_bpm);

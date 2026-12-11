@@ -58,6 +58,12 @@ const PARAM_SPECS := {
     "reverb_mix": {"label": "MIX", "min": 0.0, "max": 0.75, "unit": "%", "curve": "linear"},
     "reverb_size": {"label": "SIZE", "min": 0.0, "max": 1.0, "unit": "%", "curve": "linear"},
     "reverb_damping": {"label": "DAMPING", "min": 0.0, "max": 1.0, "unit": "%", "curve": "linear"},
+    "reverb_decay": {"label": "DECAY", "min": 120.0, "max": 12000.0, "unit": "ms", "curve": "log"},
+    "reverb_pre_delay": {"label": "PRE-DELAY", "min": 0.0, "max": 250.0, "unit": "ms", "curve": "linear"},
+    "reverb_low_cut": {"label": "LOW CUT", "min": 20.0, "max": 1200.0, "unit": "hz", "curve": "log"},
+    "reverb_high_cut": {"label": "HI CUT", "min": 1200.0, "max": 20000.0, "unit": "hz", "curve": "log"},
+    "reverb_tone": {"label": "TONE", "min": 0.0, "max": 1.0, "unit": "%", "curve": "linear"},
+    "reverb_gain": {"label": "GAIN", "min": -24.0, "max": 6.0, "unit": "db", "curve": "linear"},
     "synth_level": {"label": "SYNTH LAYER", "min": 0.0, "max": 1.5, "unit": "%", "curve": "linear"},
     "sample_gain": {"label": "SAMPLE LEVEL", "min": 0.0, "max": 1.5, "unit": "%", "curve": "linear"},
     "sample_root": {"label": "ROOT NOTE", "min": 0.0, "max": 127.0, "unit": "midi", "curve": "linear"},
@@ -135,6 +141,7 @@ var filter_picker: OptionButton
 var filter_response_display: FilterResponseDisplay
 var eq_response_display: EqResponseDisplay
 var reverb_picker: OptionButton
+var reverb_reflection_button: Button
 var phase_picker: OptionButton
 var lfo_shape_picker: OptionButton
 var lfo_destination_picker: OptionButton
@@ -412,6 +419,7 @@ func _show_category(category: String) -> void:
     filter_response_display = null
     eq_response_display = null
     reverb_picker = null
+    reverb_reflection_button = null
     phase_picker = null
     lfo_shape_picker = null
     lfo_destination_picker = null
@@ -513,9 +521,12 @@ func _show_category(category: String) -> void:
             _add_lfo_controls()
         "REVERB":
             _add_reverb_selector()
-            _add_parameter_row("reverb_mix")
-            _add_parameter_row("reverb_size")
-            _add_parameter_row("reverb_damping")
+            _add_reverb_reflection_toggle()
+            _add_effect_parameter_grid([
+                "reverb_mix", "reverb_decay", "reverb_pre_delay", "reverb_size",
+                "reverb_low_cut", "reverb_high_cut", "reverb_tone", "reverb_gain",
+                "reverb_damping",
+            ])
         "DELAY":
             _add_sync_button("delay_sync")
             _add_parameter_row("delay_mix")
@@ -897,7 +908,9 @@ func _craft_patch(chaos: bool, fx_only := false) -> void:
         "OSC": ["harmonic_mix", "noise_mix", "drift", "glide"],
         "ENVELOPE": ["attack", "decay", "sustain", "release", "filter_attack", "filter_decay", "filter_sustain", "filter_release"],
         "MOTION": ["lfo1_rate", "lfo1_amount", "lfo2_rate", "lfo2_amount", "chorus_mix", "tremolo_depth", "phaser_mix", "flanger_mix", "tape_wobble"],
-        "SPACE": ["delay_mix", "delay_time", "delay_feedback", "reverb_mix", "reverb_size", "reverb_damping", "stereo_width"],
+        "SPACE": ["delay_mix", "delay_time", "delay_feedback", "reverb_mix", "reverb_size",
+            "reverb_damping", "reverb_decay", "reverb_pre_delay", "reverb_low_cut",
+            "reverb_high_cut", "reverb_tone", "reverb_gain", "stereo_width"],
         "SAMPLES": ["sample1_gain", "sample1_tune", "sample2_gain", "sample2_tune", "synth_level"],
     }
     var fx_groups := {
@@ -909,7 +922,9 @@ func _craft_patch(chaos: bool, fx_only := false) -> void:
         "MOTION": ["phaser_mix", "phaser_rate", "phaser_depth", "phaser_center", "phaser_feedback",
             "flanger_mix", "flanger_rate", "flanger_depth", "flanger_delay", "flanger_feedback",
             "chorus_mix", "chorus_rate", "chorus_depth", "tremolo_depth", "tremolo_rate"],
-        "SPACE": ["delay_mix", "delay_time", "delay_feedback", "reverb_mix", "reverb_size", "reverb_damping"],
+        "SPACE": ["delay_mix", "delay_time", "delay_feedback", "reverb_mix", "reverb_size",
+            "reverb_damping", "reverb_decay", "reverb_pre_delay", "reverb_low_cut",
+            "reverb_high_cut", "reverb_tone", "reverb_gain"],
         "MASTER": ["stereo_width", "macro_tone", "macro_movement", "macro_space"],
     }
     var groups: Dictionary = fx_groups if fx_only else sound_groups
@@ -1108,6 +1123,47 @@ func _add_filter_selector() -> void:
 func _add_reverb_selector() -> void:
     reverb_picker = _add_mode_selector("REVERB TYPE", ["ROOM", "HALL", "AMBIENT"])
     reverb_picker.item_selected.connect(_on_reverb_type_selected)
+
+func _add_reverb_reflection_toggle() -> void:
+    var row := HBoxContainer.new()
+    row.custom_minimum_size.y = 48.0
+    row.add_theme_constant_override("separation", 18)
+    page_content.add_child(row)
+    var label := Label.new()
+    label.text = "REFLECTION FOCUS"
+    label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    label.add_theme_color_override("font_color", INK)
+    label.add_theme_font_size_override("font_size", 15)
+    row.add_child(label)
+    reverb_reflection_button = _make_pill("")
+    reverb_reflection_button.toggle_mode = true
+    reverb_reflection_button.custom_minimum_size = Vector2(240, 44)
+    reverb_reflection_button.pressed.connect(_toggle_reverb_reflections)
+    row.add_child(reverb_reflection_button)
+    _refresh_reverb_reflection_button()
+
+func _toggle_reverb_reflections() -> void:
+    current_patch["reverb_late"] = not bool(current_patch.get("reverb_late", true))
+    _refresh_reverb_reflection_button()
+    _set_edited(true)
+    patch_changed.emit(current_name, current_patch.duplicate(true))
+
+func _refresh_reverb_reflection_button() -> void:
+    if reverb_reflection_button == null:
+        return
+    var late := bool(current_patch.get("reverb_late", true))
+    reverb_reflection_button.set_pressed_no_signal(late)
+    reverb_reflection_button.text = "LATE DELAY" if late else "EARLY DELAY"
+    var color := ACCENT if late else PANEL_LIGHT
+    var text_color := Color("#17191D") if late else INK
+    reverb_reflection_button.add_theme_stylebox_override("normal", _rounded_box(color, 22.0))
+    reverb_reflection_button.add_theme_stylebox_override("hover", _rounded_box(color.lightened(0.05), 22.0))
+    reverb_reflection_button.add_theme_stylebox_override("pressed", _rounded_box(color, 22.0))
+    reverb_reflection_button.add_theme_stylebox_override("hover_pressed", _rounded_box(color, 22.0))
+    reverb_reflection_button.add_theme_color_override("font_color", text_color)
+    reverb_reflection_button.add_theme_color_override("font_hover_color", text_color)
+    reverb_reflection_button.add_theme_color_override("font_pressed_color", text_color)
 
 func _add_mode_selector(label_text: String, options: Array[String]) -> OptionButton:
     var row := HBoxContainer.new()
@@ -1388,7 +1444,9 @@ func _fx_keys_for_category(category: String) -> Array[String]:
         "MACROS":
             return ["macro_tone", "macro_movement", "macro_space"]
         "REVERB":
-            return ["reverb_mix", "reverb_type", "reverb_size", "reverb_damping"]
+            return ["reverb_mix", "reverb_type", "reverb_size", "reverb_damping",
+                "reverb_decay", "reverb_pre_delay", "reverb_low_cut", "reverb_high_cut",
+                "reverb_tone", "reverb_gain", "reverb_late"]
         "DELAY":
             return ["delay_mix", "delay_time", "delay_feedback", "delay_sync"]
         "CHORUS":
@@ -1404,6 +1462,7 @@ func _refresh_controls() -> void:
         filter_picker.select(clampi(int(current_patch.get("filter_mode", 0)), 0, 2))
     if reverb_picker != null:
         reverb_picker.select(clampi(int(current_patch.get("reverb_type", 0)), 0, 2))
+    _refresh_reverb_reflection_button()
     if phase_picker != null:
         phase_picker.select(1 if bool(current_patch.get("phase_reset", true)) else 0)
     if lfo_shape_picker != null:

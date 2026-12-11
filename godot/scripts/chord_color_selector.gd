@@ -79,6 +79,21 @@ func set_color_bank(bank: int) -> void:
 func get_color_bank() -> int:
     return color_bank
 
+func set_display_color(color_index: int, bank_hint := -1) -> void:
+    # Playback needs to move the joystick without emitting color_selected,
+    # which would retrigger audio and record a second copy of the movement.
+    var safe_color := clampi(color_index, 0, 24)
+    if safe_color == 0:
+        if bank_hint >= 0:
+            color_bank = clampi(bank_hint, 0, 2)
+        selected_color = 0
+        selected_item = 0
+    else:
+        color_bank = clampi((safe_color - 1) / 8, 0, 2)
+        selected_item = ((safe_color - 1) % 8) + 1
+        selected_color = safe_color
+    queue_redraw()
+
 func _labels() -> Array:
     match color_bank:
         1:

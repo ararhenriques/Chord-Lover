@@ -158,6 +158,13 @@ struct EffectsSettings {
     ReverbType reverb_type = ReverbType::Room;
     float reverb_size = 0.5f;
     float reverb_damping = 0.45f;
+    float reverb_decay_ms = 1800.0f;
+    float reverb_pre_delay_ms = 18.0f;
+    float reverb_low_cut_hz = 80.0f;
+    float reverb_high_cut_hz = 12000.0f;
+    float reverb_tone = 0.5f;
+    float reverb_gain_db = 0.0f;
+    bool reverb_late_reflections = true;
 };
 
 struct SynthPatch {
@@ -203,6 +210,8 @@ public:
     [[nodiscard]] bool is_voice_leading() const noexcept;
     void set_chord_note_count(std::size_t note_count) noexcept;
     [[nodiscard]] std::size_t chord_note_count() const noexcept;
+    void set_chord_humanize_ms(float milliseconds) noexcept;
+    [[nodiscard]] float chord_humanize_ms() const noexcept;
     void set_max_voice_count(std::size_t voice_count) noexcept;
     [[nodiscard]] std::size_t max_voice_count() const noexcept;
     [[nodiscard]] std::size_t sounding_voice_count() const noexcept;
@@ -285,6 +294,7 @@ private:
         std::uint8_t note = 0;
         std::uint8_t target_note = 0;
         float value = 0.0f;
+        std::uint32_t delay_samples = 0;
         SynthPatch patch{};
         std::uint8_t layer = 0;
         std::shared_ptr<const SampleData> sample_data;
@@ -358,6 +368,7 @@ private:
         std::uint8_t hold_count = 0;
         std::uint64_t age = 0;
         std::uint64_t samples_since_start = 0;
+        std::uint32_t start_delay_samples = 0;
         std::size_t string_write_index = 0;
         float string_previous = 0.0f;
         float body_mode_1_y1 = 0.0f;
@@ -367,6 +378,11 @@ private:
         float body_mode_3_y1 = 0.0f;
         float body_mode_3_y2 = 0.0f;
         float model_noise_smooth = 0.0f;
+        float model_noise_slow = 0.0f;
+        float last_output = 0.0f;
+        float retrigger_tail = 0.0f;
+        std::uint32_t retrigger_tail_samples = 0;
+        std::uint32_t retrigger_tail_total = 1;
         std::array<double, 2> sample_position{};
         std::array<bool, 2> sample_forward{{true, true}};
         std::array<bool, 2> sample_active{};
@@ -385,8 +401,8 @@ private:
 
     bool enqueue(const Event& event) noexcept;
     void consume_events() noexcept;
-    void start_note(std::uint8_t note, float velocity) noexcept;
-    void retrigger_note(std::uint8_t note, float velocity) noexcept;
+    void start_note(std::uint8_t note, float velocity, std::uint32_t delay_samples = 0) noexcept;
+    void retrigger_note(std::uint8_t note, float velocity, std::uint32_t delay_samples = 0) noexcept;
     void start_note_legato(std::uint8_t note, float velocity) noexcept;
     void morph_note(std::uint8_t source_note, std::uint8_t target_note, float velocity) noexcept;
     void release_note(std::uint8_t note) noexcept;
@@ -394,6 +410,8 @@ private:
     void damp_waterfall_note(std::uint8_t note) noexcept;
     void stop_note_immediately(std::uint8_t note) noexcept;
     Voice& voice_for_note(std::uint8_t note) noexcept;
+    void begin_retrigger_tail(Voice& voice) noexcept;
+    float apply_retrigger_tail(Voice& voice, float output) noexcept;
     float render_voice(Voice& voice) noexcept;
     void initialize_plucked_string(Voice& voice, bool settled) noexcept;
     float* string_buffer_for(Voice& voice) noexcept;
@@ -411,6 +429,8 @@ private:
     std::array<PadState, 7> pads_{};
     bool voice_leading_ = false;
     std::atomic<std::size_t> requested_chord_note_count_{3};
+    std::atomic<float> requested_chord_humanize_ms_{0.0f};
+    std::uint32_t chord_humanize_random_state_ = 0x6D2B79F5u;
     std::unique_ptr<EventQueue<256>> events_;
     std::array<Voice, max_voices> voices_{};
     std::unique_ptr<std::array<float, max_voices * Voice::string_buffer_capacity>> string_buffers_;

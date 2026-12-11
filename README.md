@@ -6,16 +6,24 @@ The product uses Godot for interaction and presentation and a portable, real-tim
 
 ## Download
 
-[Download Chord Lover v0.42.1 for Android](https://github.com/ararhenriques/Chord-Lover/releases/download/v0.42.1/chord-lover-v0.42.1.apk)
+[Download Chord Lover v0.44.1 for Android](https://github.com/ararhenriques/Chord-Lover/releases/download/v0.44.1/chord-lover-v0.44.1.apk)
 
 Android may ask you to allow installation from your browser or file manager. The current APK targets 64-bit Android devices.
 
-## Current milestone — 0.42.1
+See [CHANGELOG.md](CHANGELOG.md) for version-by-version development notes.
+
+## Current milestone — 0.44.1
 
 - Major and natural-minor keys in all 12 tonics
 - Seven diatonic chord pads
 - Base, major/minor, dominant 7th, major/minor 7th, 9th, sus4, 6th/sus2, diminished, and augmented colors
 - Inversion-ready chord generation
+- Inversion editing keeps the degree keyboard playable while safely blocking unrelated controls
+- Player-piano recording view animates the original chord, strum, and release keystrokes on the active layout
+- Player-piano playback preserves absolute inversions, animates color-wheel movement, and migrates older event and WAV takes
+- Low Brass Quartet and High Brass Quartet factory presets with distinct ensemble voicing, articulation, and room character
+- Optional sample-accurate Chord Offset humanization with a persistent 0–50 ms timing window
+- Lover keyboard enlarged ten percent around its off-screen playing-corner pivot
 - Polyphonic oscillator voices with ADSR envelopes
 - A fixed-capacity control queue between UI and audio processing
 - Continuous chord-pad glides and a joystick-style chord-color selector

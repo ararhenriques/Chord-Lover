@@ -26,13 +26,14 @@ const SETTINGS_PATH := "user://settings.cfg"
 const SOUND_PRESETS_PATH := "user://sound_presets.cfg"
 const SAMPLES_DIRECTORY := "user://samples"
 const SAMPLE_LIBRARY_PATH := "user://sample_library.cfg"
-const FACTORY_SOUND_VERSION := 4
+const FACTORY_SOUND_VERSION := 6
 const MIN_OCTAVE := 1
 const MAX_OCTAVE := 7
 const PLAY_EFFECTS := ["CHORD", "STRUM", "ARP", "PATTERN"]
 const PATTERNS_PATH := "user://patterns.cfg"
 const MIN_CHORD_NOTES := 3
 const MAX_CHORD_NOTES := 12
+const MAX_CHORD_OFFSET_MS := 50.0
 const MIN_STRUM_NOTES := 4
 const MAX_STRUM_NOTES := 12
 const MIN_MAX_VOICES := 8
@@ -41,7 +42,7 @@ const AUDIO_BUFFER_BURSTS := [2, 3, 4, 6]
 const MIN_BPM := 40
 const MAX_BPM := 300
 const MAX_RECORDING_MSEC := 10 * 60 * 1000
-const RECORDING_SCHEMA_VERSION := 2
+const RECORDING_SCHEMA_VERSION := 3
 const RECORDINGS_DIRECTORY := "user://recordings"
 const HAPTIC_KEY_DURATION_MS := 18
 const HAPTIC_STRUM_DURATION_MS := 9
@@ -81,11 +82,13 @@ var bpm_control: Control
 var export_dialog: FileDialog
 var export_prompt: Panel
 var recordings_screen: Panel
+var recordings_scroll: ScrollContainer
 var recordings_list: VBoxContainer
 var recordings_empty_label: Label
 var recording_export_overlay: Panel
 var recording_rename_overlay: Panel
 var recording_rename_field: LineEdit
+var recording_delete_overlay: Panel
 var recording_wav_player: AudioStreamPlayer
 var record_hold_timer: Timer
 var gain_knob: GainKnob
@@ -119,6 +122,9 @@ var audio_buffer_detail_label: Label
 var chord_settings_screen: Panel
 var chord_note_slider: HSlider
 var chord_note_value_label: Label
+var chord_offset_button: Button
+var chord_offset_slider: HSlider
+var chord_offset_value_label: Label
 var strum_settings_screen: Panel
 var strum_note_slider: HSlider
 var strum_note_value_label: Label
@@ -172,8 +178,12 @@ var playback_recording_id := ""
 var playback_events: Array[Dictionary] = []
 var playback_event_index := 0
 var playback_started_msec := 0
+var playback_duration_msec := 0
 var playback_restore_state: Dictionary = {}
 var playback_uses_wav := false
+var playback_visualizing := false
+var playback_visual_inversions: Dictionary = {}
+var playback_paused_native_audio := false
 var gain_db := -12.0
 var bpm := 120
 var metronome_enabled := false
@@ -188,6 +198,8 @@ var keyboard_layout := "standard"
 var left_handed := false
 var play_effect_index := 0
 var chord_note_count := 3
+var chord_offset_enabled := false
+var chord_offset_ms := 18.0
 var strum_last_notes: Dictionary = {}
 var strum_active_strings: Dictionary = {}
 var strum_event_queue: Array[Dictionary] = []
@@ -230,6 +242,8 @@ var haptic_intensity := 0.65
 var degree_inversions: Dictionary = {}
 var draft_inversions: Dictionary = {}
 var inversion_editing := false
+var inversion_surface_restore_index := -1
+var inversion_surface_restore_z_index := 0
 var key_swipe_tracking := false
 var key_swipe_consumed := false
 var key_swipe_accumulator := 0.0
@@ -607,7 +621,7 @@ func _build_chord_settings() -> void:
     chord_settings_screen.add_child(page_margin)
 
     var page := VBoxContainer.new()
-    page.add_theme_constant_override("separation", 30)
+    page.add_theme_constant_override("separation", 20)
     page_margin.add_child(page)
 
     var header := HBoxContainer.new()
@@ -626,7 +640,7 @@ func _build_chord_settings() -> void:
     header.add_child(back)
 
     var card := Panel.new()
-    card.custom_minimum_size = Vector2(0, 230)
+    card.custom_minimum_size = Vector2(0, 200)
     card.add_theme_stylebox_override("panel", _rounded_box(PANEL, 22.0))
     page.add_child(card)
 
@@ -690,6 +704,82 @@ func _build_chord_settings() -> void:
     maximum_label.add_theme_color_override("font_color", MUTED)
     maximum_label.add_theme_font_size_override("font_size", 13)
     range_labels.add_child(maximum_label)
+
+    var offset_card := Panel.new()
+    offset_card.custom_minimum_size = Vector2(0, 200)
+    offset_card.add_theme_stylebox_override("panel", _rounded_box(PANEL, 22.0))
+    page.add_child(offset_card)
+
+    var offset_margin := MarginContainer.new()
+    offset_margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    offset_margin.add_theme_constant_override("margin_left", 32)
+    offset_margin.add_theme_constant_override("margin_top", 22)
+    offset_margin.add_theme_constant_override("margin_right", 32)
+    offset_margin.add_theme_constant_override("margin_bottom", 22)
+    offset_card.add_child(offset_margin)
+
+    var offset_row := HBoxContainer.new()
+    offset_row.add_theme_constant_override("separation", 46)
+    offset_margin.add_child(offset_row)
+    var offset_copy := VBoxContainer.new()
+    offset_copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    offset_copy.add_theme_constant_override("separation", 10)
+    offset_row.add_child(offset_copy)
+    var offset_title := Label.new()
+    offset_title.text = "CHORD OFFSET"
+    offset_title.add_theme_color_override("font_color", INK)
+    offset_title.add_theme_font_size_override("font_size", 21)
+    offset_copy.add_child(offset_title)
+    var offset_description := Label.new()
+    offset_description.text = "Loosen simultaneous chord attacks with a different, sample-accurate entrance order on every press. One note always responds immediately."
+    offset_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    offset_description.add_theme_color_override("font_color", MUTED)
+    offset_description.add_theme_font_size_override("font_size", 16)
+    offset_copy.add_child(offset_description)
+
+    var offset_controls := VBoxContainer.new()
+    offset_controls.custom_minimum_size = Vector2(420, 145)
+    offset_controls.add_theme_constant_override("separation", 7)
+    offset_row.add_child(offset_controls)
+    var offset_header := HBoxContainer.new()
+    offset_header.add_theme_constant_override("separation", 12)
+    offset_controls.add_child(offset_header)
+    chord_offset_button = _make_pill("")
+    chord_offset_button.toggle_mode = true
+    chord_offset_button.custom_minimum_size = Vector2(230, 48)
+    chord_offset_button.pressed.connect(_toggle_chord_offset)
+    offset_header.add_child(chord_offset_button)
+    chord_offset_value_label = Label.new()
+    chord_offset_value_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    chord_offset_value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+    chord_offset_value_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    chord_offset_value_label.add_theme_color_override("font_color", INK)
+    chord_offset_value_label.add_theme_font_size_override("font_size", 19)
+    offset_header.add_child(chord_offset_value_label)
+    chord_offset_slider = HSlider.new()
+    chord_offset_slider.custom_minimum_size = Vector2(420, 46)
+    chord_offset_slider.min_value = 0.0
+    chord_offset_slider.max_value = MAX_CHORD_OFFSET_MS
+    chord_offset_slider.step = 1.0
+    chord_offset_slider.value = chord_offset_ms
+    chord_offset_slider.value_changed.connect(_on_chord_offset_changed)
+    offset_controls.add_child(chord_offset_slider)
+    var offset_range := HBoxContainer.new()
+    offset_controls.add_child(offset_range)
+    var tight_label := Label.new()
+    tight_label.text = "0 MS · TIGHT"
+    tight_label.add_theme_color_override("font_color", MUTED)
+    tight_label.add_theme_font_size_override("font_size", 13)
+    offset_range.add_child(tight_label)
+    var offset_spacer := Control.new()
+    offset_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    offset_range.add_child(offset_spacer)
+    var loose_label := Label.new()
+    loose_label.text = "50 MS · LOOSE"
+    loose_label.add_theme_color_override("font_color", MUTED)
+    loose_label.add_theme_font_size_override("font_size", 13)
+    offset_range.add_child(loose_label)
+    _refresh_chord_offset_controls()
 
 func _build_strum_settings() -> void:
     strum_settings_screen = Panel.new()
@@ -1415,14 +1505,20 @@ func _build_recordings_screen() -> void:
     close_button.pressed.connect(_close_recordings_screen)
     header.add_child(close_button)
 
-    var scroll := ScrollContainer.new()
-    scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-    page.add_child(scroll)
+    recordings_scroll = ScrollContainer.new()
+    recordings_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    recordings_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+    recordings_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+    recordings_scroll.scroll_deadzone = 5
+    recordings_scroll.mouse_force_pass_scroll_events = true
+    recordings_scroll.follow_focus = false
+    page.add_child(recordings_scroll)
     recordings_list = VBoxContainer.new()
     recordings_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    recordings_list.mouse_filter = Control.MOUSE_FILTER_PASS
+    recordings_list.mouse_force_pass_scroll_events = true
     recordings_list.add_theme_constant_override("separation", 12)
-    scroll.add_child(recordings_list)
+    recordings_scroll.add_child(recordings_list)
 
     recordings_empty_label = Label.new()
     recordings_empty_label.text = "NO RECORDINGS YET"
@@ -1435,6 +1531,7 @@ func _build_recordings_screen() -> void:
 
     _build_recording_export_overlay()
     _build_recording_rename_overlay()
+    _build_recording_delete_overlay()
     _rebuild_recordings_list()
 
 func _build_recording_export_overlay() -> void:
@@ -1526,6 +1623,53 @@ func _build_recording_rename_overlay() -> void:
     save.pressed.connect(_confirm_recording_rename)
     actions.add_child(save)
 
+func _build_recording_delete_overlay() -> void:
+    recording_delete_overlay = Panel.new()
+    recording_delete_overlay.visible = false
+    recording_delete_overlay.z_index = 12
+    recording_delete_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    recording_delete_overlay.add_theme_stylebox_override(
+        "panel", _rounded_box(Color(0.02, 0.025, 0.03, 0.82), 0.0))
+    recordings_screen.add_child(recording_delete_overlay)
+    var card := Panel.new()
+    card.set_anchors_preset(Control.PRESET_CENTER)
+    card.position = Vector2(-250, -105)
+    card.size = Vector2(500, 210)
+    card.add_theme_stylebox_override("panel", _rounded_box(Color("#24272D"), 24.0))
+    recording_delete_overlay.add_child(card)
+    var margin_container := MarginContainer.new()
+    margin_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    margin_container.add_theme_constant_override("margin_left", 28)
+    margin_container.add_theme_constant_override("margin_top", 24)
+    margin_container.add_theme_constant_override("margin_right", 28)
+    margin_container.add_theme_constant_override("margin_bottom", 24)
+    card.add_child(margin_container)
+    var content := VBoxContainer.new()
+    content.add_theme_constant_override("separation", 15)
+    margin_container.add_child(content)
+    var title := Label.new()
+    title.text = "DELETE RECORDING?"
+    title.add_theme_color_override("font_color", INK)
+    title.add_theme_font_size_override("font_size", 22)
+    content.add_child(title)
+    var description := Label.new()
+    description.text = "This permanently removes its audio and player-piano data."
+    description.add_theme_color_override("font_color", MUTED)
+    content.add_child(description)
+    var actions := HBoxContainer.new()
+    actions.add_theme_constant_override("separation", 12)
+    content.add_child(actions)
+    var cancel := _make_pill("CANCEL")
+    cancel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    cancel.pressed.connect(func(): recording_delete_overlay.visible = false)
+    actions.add_child(cancel)
+    var confirm := _make_pill("DELETE")
+    confirm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    confirm.add_theme_stylebox_override("normal", _rounded_box(Color("#6B3035"), 27.0))
+    confirm.add_theme_stylebox_override("hover", _rounded_box(Color("#824047"), 27.0))
+    confirm.pressed.connect(_confirm_recording_delete)
+    actions.add_child(confirm)
+
 func _rebuild_recordings_list() -> void:
     if recordings_list == null:
         return
@@ -1544,9 +1688,13 @@ func _rebuild_recordings_list() -> void:
     for take in recordings:
         var row := Panel.new()
         row.custom_minimum_size.y = 108.0
+        row.mouse_filter = Control.MOUSE_FILTER_PASS
+        row.mouse_force_pass_scroll_events = true
         row.add_theme_stylebox_override("panel", _rounded_box(PANEL, 18.0))
         recordings_list.add_child(row)
         var margin_container := MarginContainer.new()
+        margin_container.mouse_filter = Control.MOUSE_FILTER_PASS
+        margin_container.mouse_force_pass_scroll_events = true
         margin_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
         margin_container.add_theme_constant_override("margin_left", 22)
         margin_container.add_theme_constant_override("margin_top", 14)
@@ -1554,10 +1702,14 @@ func _rebuild_recordings_list() -> void:
         margin_container.add_theme_constant_override("margin_bottom", 14)
         row.add_child(margin_container)
         var content := HBoxContainer.new()
+        content.mouse_filter = Control.MOUSE_FILTER_PASS
+        content.mouse_force_pass_scroll_events = true
         content.add_theme_constant_override("separation", 10)
         margin_container.add_child(content)
         var metadata := VBoxContainer.new()
         metadata.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        metadata.mouse_filter = Control.MOUSE_FILTER_PASS
+        metadata.mouse_force_pass_scroll_events = true
         metadata.add_theme_constant_override("separation", 4)
         content.add_child(metadata)
         var name_label := Label.new()
@@ -1583,15 +1735,34 @@ func _rebuild_recordings_list() -> void:
         var play := _make_recording_action_button("STOP" if playback_recording_id == take_id else "PLAY")
         play.pressed.connect(_toggle_recording_playback.bind(take_id))
         content.add_child(play)
+        var has_timeline := _recording_has_timeline(take)
+        if playback_recording_id == take_id and not playback_visualizing and has_timeline:
+            var view_keys := _make_recording_action_button("👁")
+            view_keys.custom_minimum_size.x = 66.0
+            view_keys.tooltip_text = "VIEW KEYSTROKES"
+            view_keys.accessibility_name = "View keystrokes"
+            view_keys.pressed.connect(_show_recording_keystrokes.bind(take_id))
+            content.add_child(view_keys)
         var export := _make_recording_action_button("EXPORT")
         export.pressed.connect(_open_recording_export.bind(take_id))
         content.add_child(export)
         var rename := _make_recording_action_button("RENAME")
         rename.pressed.connect(_open_recording_rename.bind(take_id))
         content.add_child(rename)
+        var delete := _make_recording_action_button("DELETE")
+        delete.custom_minimum_size.x = 96.0
+        delete.tooltip_text = "Delete recording"
+        delete.add_theme_stylebox_override("normal", _rounded_box(Color("#4A292D"), 12.0))
+        delete.add_theme_stylebox_override("hover", _rounded_box(Color("#633238"), 12.0))
+        delete.pressed.connect(_open_recording_delete.bind(take_id))
+        content.add_child(delete)
 
 func _make_recording_action_button(text: String) -> Button:
     var button := _make_small_button(text)
+    # ScrollContainer can claim a drag that starts on an action button, while
+    # an ordinary tap still activates the button.
+    button.mouse_filter = Control.MOUSE_FILTER_PASS
+    button.mouse_force_pass_scroll_events = true
     button.custom_minimum_size = Vector2(102, 54)
     return button
 
@@ -2253,6 +2424,7 @@ func _start_audio() -> void:
     synth.set_octave(octave)
     if synth.has_method("set_chord_note_count"):
         synth.set_chord_note_count(chord_note_count)
+    _apply_chord_humanize()
     if synth.has_method("set_max_voices"):
         synth.set_max_voices(max_voice_count)
     if synth.has_method("set_voice_leading"):
@@ -2316,6 +2488,15 @@ func _layout() -> void:
             0.0 if left_handed else compact_offset.x,
             compact_offset.y)
         performance.size = compact_extent
+    elif keyboard_layout == "lover":
+        var lover_extent := performance_extent * 1.10
+        var lover_growth := lover_extent - performance_extent
+        # Keep the off-screen heart pivot fixed to the playing corner while
+        # scaling every proportion and touch region by exactly ten percent.
+        performance.position = performance_origin - Vector2(
+            0.0 if left_handed else lover_growth.x,
+            lover_growth.y)
+        performance.size = lover_extent
     else:
         performance.position = performance_origin
         performance.size = performance_extent
@@ -2394,6 +2575,7 @@ func _on_pad_released(degree: int) -> void:
 
 func _on_color_selected(color_index: int) -> void:
     current_color = color_index
+    _record_performance_event("color", {"color": current_color, "bank": color_bank})
     _trigger_haptic(HAPTIC_COLOR_DURATION_MS, 0.72)
     _refresh_harmony_labels()
     var held_degrees := performance.get_pressed_degrees()
@@ -2575,22 +2757,43 @@ func _toggle_recording() -> void:
 
 func _on_record_button_down() -> void:
     record_hold_opened = false
-    if synth != null and not synth.is_recording():
+    if synth != null and not synth.is_recording() and not playback_visualizing:
         record_hold_timer.start()
 
 func _on_record_button_up() -> void:
     record_hold_timer.stop()
 
 func _on_record_button_pressed() -> void:
+    if playback_visualizing:
+        record_hold_timer.stop()
+        record_hold_opened = false
+        _stop_recording_playback()
+        return
     if record_hold_opened:
         record_hold_opened = false
         return
     _toggle_recording()
 
 func _on_record_hold_timeout() -> void:
-    if synth != null and not synth.is_recording():
+    if synth != null and not synth.is_recording() and not playback_visualizing:
         record_hold_opened = true
         _open_recordings_screen()
+
+func _refresh_record_button() -> void:
+    if record_button == null:
+        return
+    var is_capturing: bool = synth != null and bool(synth.is_recording())
+    var is_player_piano: bool = playback_visualizing and not playback_recording_id.is_empty()
+    if is_player_piano:
+        record_button.text = "STOP"
+    elif not is_capturing:
+        record_button.text = "REC"
+    if is_capturing or is_player_piano:
+        record_button.add_theme_stylebox_override("normal", _rounded_box(ACCENT, 27.0))
+        record_button.add_theme_color_override("font_color", Color("#17191D"))
+    else:
+        record_button.add_theme_stylebox_override("normal", _rounded_box(PANEL, 27.0))
+        record_button.add_theme_color_override("font_color", INK)
 
 func _start_recording() -> void:
     _stop_recording_playback()
@@ -2604,6 +2807,8 @@ func _start_recording() -> void:
     active_recording_initial_state = {
         "tonic": tonic, "minor": minor, "octave": octave, "bpm": bpm,
         "chord_note_count": chord_note_count,
+        "color": current_color, "color_bank": color_bank,
+        "degree_inversions": degree_inversions.duplicate(true),
         "sound_name": current_sound_name,
         "key_name": KEY_NAMES[tonic] + ("m" if minor else ""),
         "created_unix": unix_time,
@@ -2612,8 +2817,7 @@ func _start_recording() -> void:
     if synth.start_recording(last_recording_path):
         recording_started_msec = Time.get_ticks_msec()
         record_button.text = "STOP  00:00"
-        record_button.add_theme_stylebox_override("normal", _rounded_box(ACCENT, 27.0))
-        record_button.add_theme_color_override("font_color", Color("#17191D"))
+        _refresh_record_button()
         audio_status.text = "RECORDING · SAVING INTERNALLY"
     else:
         active_recording_id = ""
@@ -2625,9 +2829,7 @@ func _finish_recording(show_status: bool) -> void:
     _record_performance_event("all_off")
     var duration_ms := clampi(Time.get_ticks_msec() - recording_started_msec, 0, MAX_RECORDING_MSEC)
     var saved: bool = bool(synth.stop_recording())
-    record_button.text = "REC"
-    record_button.add_theme_stylebox_override("normal", _rounded_box(PANEL, 27.0))
-    record_button.add_theme_color_override("font_color", INK)
+    _refresh_record_button()
     if not saved:
         audio_status.text = "RECORDING COULD NOT BE SAVED"
         return
@@ -2646,6 +2848,10 @@ func _finish_recording(show_status: bool) -> void:
         "octave": int(active_recording_initial_state.get("octave", octave)),
         "bpm": int(active_recording_initial_state.get("bpm", bpm)),
         "chord_note_count": int(active_recording_initial_state.get("chord_note_count", chord_note_count)),
+        "color": int(active_recording_initial_state.get("color", current_color)),
+        "color_bank": int(active_recording_initial_state.get("color_bank", color_bank)),
+        "degree_inversions": (active_recording_initial_state.get(
+            "degree_inversions", degree_inversions) as Dictionary).duplicate(true),
         "sound_name": str(active_recording_initial_state.get("sound_name", current_sound_name)),
         "key_name": str(active_recording_initial_state.get("key_name", KEY_NAMES[tonic] + ("m" if minor else ""))),
     }
@@ -2716,16 +2922,22 @@ func _load_recordings() -> void:
         file.close()
         if parsed is Dictionary:
             var take := parsed as Dictionary
-            if FileAccess.file_exists(str(take.get("wav_path", ""))):
-                if not take.has("id") or str(take["id"]).is_empty():
-                    take["id"] = file_name.get_basename()
-                if not take.get("events", []) is Array:
-                    take["events"] = []
-                if int(take.get("duration_ms", 0)) <= 0:
-                    take["duration_ms"] = _wav_duration_ms(str(take.get("wav_path", "")))
+            if not take.has("id") or str(take["id"]).is_empty():
+                take["id"] = file_name.get_basename()
+            var normalized_events := _normalized_recording_events(take)
+            take["events"] = normalized_events
+            var resolved_wav := _resolve_recording_wav_path(take, file_name)
+            if not resolved_wav.is_empty():
+                take["wav_path"] = resolved_wav
+                referenced_wavs[resolved_wav] = true
+            # Event-based player-piano takes remain valuable even if an app
+            # update moved or removed their rendered WAV. Older builds were
+            # incorrectly dropping the entire row in that situation.
+            if not normalized_events.is_empty() or not resolved_wav.is_empty():
+                if int(take.get("duration_ms", 0)) <= 0 and not resolved_wav.is_empty():
+                    take["duration_ms"] = _wav_duration_ms(resolved_wav)
                 recordings.append(take)
-                referenced_wavs[str(take.get("wav_path", ""))] = true
-                if take.has("source_wav_path"):
+                if take.has("source_wav_path") and FileAccess.file_exists(str(take["source_wav_path"])):
                     referenced_wavs[str(take["source_wav_path"])] = true
     # The earliest recorder wrote only current.wav, before the JSON timeline
     # library existed. Recover any such orphaned WAV instead of leaving it
@@ -2763,6 +2975,105 @@ func _load_recordings() -> void:
         _save_recording_metadata(legacy_take)
     recordings.sort_custom(func(a: Dictionary, b: Dictionary):
         return int(a.get("created_unix", 0)) > int(b.get("created_unix", 0)))
+
+func _resolve_recording_wav_path(take: Dictionary, metadata_file_name := "") -> String:
+    var candidates: Array[String] = []
+    for key in ["wav_path", "source_wav_path"]:
+        var stored := str(take.get(key, ""))
+        if stored.is_empty():
+            continue
+        candidates.append(stored)
+        candidates.append("%s/%s" % [RECORDINGS_DIRECTORY, stored.get_file()])
+    var take_id := str(take.get("id", ""))
+    if not take_id.is_empty():
+        candidates.append("%s/%s.wav" % [RECORDINGS_DIRECTORY, take_id])
+    if not metadata_file_name.is_empty():
+        candidates.append("%s/%s.wav" % [RECORDINGS_DIRECTORY, metadata_file_name.get_basename()])
+    for candidate in candidates:
+        if not candidate.is_empty() and FileAccess.file_exists(candidate):
+            return candidate
+    return ""
+
+func _recording_has_timeline(take: Dictionary) -> bool:
+    return not _normalized_recording_events(take).is_empty()
+
+func _normalized_recording_events(take: Dictionary) -> Array[Dictionary]:
+    var normalized: Array[Dictionary] = []
+    var raw_events: Variant = take.get("events", [])
+    if not raw_events is Array:
+        return normalized
+    var inversion_state: Dictionary = {}
+    var stored_inversions: Variant = take.get("degree_inversions", {})
+    if stored_inversions is Dictionary:
+        for degree in range(1, 8):
+            inversion_state[degree] = clampi(int((stored_inversions as Dictionary).get(
+                degree, (stored_inversions as Dictionary).get(str(degree), 0))), -2, 2)
+    var sequence := 0
+    for raw_event in raw_events as Array:
+        if not raw_event is Dictionary:
+            continue
+        var event := (raw_event as Dictionary).duplicate(true)
+        var event_type := str(event.get("type", event.get("event", event.get("action", "")))).to_lower()
+        match event_type:
+            "note_on", "chord": event_type = "chord_on"
+            "note_off", "release": event_type = "chord_off"
+            "morph": event_type = "chord_morph"
+            "strum": event_type = "strum_note"
+            "colour", "color_change": event_type = "color"
+        if event_type not in ["chord_on", "chord_morph", "strum_note", "chord_off",
+                "all_off", "tempo", "harmony", "color"]:
+            continue
+        event["type"] = event_type
+        event["time_ms"] = clampi(int(event.get("time_ms", event.get(
+            "timestamp_ms", event.get("time", event.get("at_ms", 0))))), 0, MAX_RECORDING_MSEC)
+        if event_type in ["chord_on", "chord_morph", "strum_note", "chord_off"]:
+            var degree := clampi(int(event.get("degree", event.get("pad", 0))), 0, 7)
+            if degree <= 0:
+                continue
+            event["degree"] = degree
+            if event.has("color_index") and not event.has("color"):
+                event["color"] = int(event["color_index"])
+            if event.has("inversion_delta"):
+                inversion_state[degree] = clampi(int(inversion_state.get(degree, 0)) +
+                    int(event["inversion_delta"]), -2, 2)
+            elif event.has("inversion"):
+                # Every modern recording stores an absolute inversion. Keep it
+                # independent from the user's live inversion table during replay.
+                inversion_state[degree] = clampi(int(event["inversion"]), -2, 2)
+            event["inversion"] = int(inversion_state.get(degree, 0))
+        elif event_type == "color":
+            event["color"] = clampi(int(event.get("color", event.get("color_index", 0))), 0, 24)
+        event["_sequence"] = sequence
+        sequence += 1
+        normalized.append(event)
+    normalized.sort_custom(func(a: Dictionary, b: Dictionary):
+        var time_a := int(a.get("time_ms", 0))
+        var time_b := int(b.get("time_ms", 0))
+        return time_a < time_b or (time_a == time_b and int(a.get("_sequence", 0)) < int(b.get("_sequence", 0))))
+    var latest_event_ms := 0
+    var has_note_start := false
+    for event in normalized:
+        latest_event_ms = maxi(latest_event_ms, int(event.get("time_ms", 0)))
+        has_note_start = has_note_start or str(event.get("type", "")) in [
+            "chord_on", "chord_morph", "strum_note"]
+    if has_note_start and latest_event_ms == 0:
+        # A few early metadata files retained event order but lost sub-second
+        # timestamps. Give their releases a small deterministic delay so an
+        # event-only recovery cannot enqueue note-on and all-off in one audio
+        # callback and produce silence.
+        var legacy_release_ms := maxi(250, clampi(
+            int(take.get("duration_ms", 0)), 0, MAX_RECORDING_MSEC))
+        for event in normalized:
+            if str(event.get("type", "")) in ["chord_off", "all_off"]:
+                event["time_ms"] = legacy_release_ms
+        normalized.sort_custom(func(a: Dictionary, b: Dictionary):
+            var time_a := int(a.get("time_ms", 0))
+            var time_b := int(b.get("time_ms", 0))
+            return time_a < time_b or (time_a == time_b and \
+                int(a.get("_sequence", 0)) < int(b.get("_sequence", 0))))
+    for event in normalized:
+        event.erase("_sequence")
+    return normalized
 
 func _load_recording_wav(path: String) -> AudioStreamWAV:
     var playable_path := _ensure_playable_wav(path)
@@ -2894,6 +3205,7 @@ func _open_recordings_screen() -> void:
     arp_settings_screen.visible = false
     recording_export_overlay.visible = false
     recording_rename_overlay.visible = false
+    recording_delete_overlay.visible = false
     _rebuild_recordings_list()
     recordings_screen.visible = true
 
@@ -2901,6 +3213,7 @@ func _close_recordings_screen() -> void:
     _stop_recording_playback()
     recording_export_overlay.visible = false
     recording_rename_overlay.visible = false
+    recording_delete_overlay.visible = false
     recordings_screen.visible = false
 
 func _open_recording_export(take_id: String) -> void:
@@ -2962,6 +3275,82 @@ func _confirm_recording_rename() -> void:
     recording_rename_overlay.visible = false
     _rebuild_recordings_list()
 
+func _open_recording_delete(take_id: String) -> void:
+    if _recording_by_id(take_id).is_empty():
+        return
+    selected_recording_id = take_id
+    recording_delete_overlay.visible = true
+
+func _confirm_recording_delete() -> void:
+    var take_index := _recording_index_by_id(selected_recording_id)
+    if take_index < 0:
+        recording_delete_overlay.visible = false
+        selected_recording_id = ""
+        return
+    var take := recordings[take_index].duplicate(true)
+    var take_id := str(take.get("id", ""))
+    if playback_recording_id == take_id:
+        _stop_recording_playback()
+
+    var audio_paths: Dictionary = {}
+    for path_key in ["wav_path", "source_wav_path"]:
+        var stored_path := str(take.get(path_key, ""))
+        if not stored_path.is_empty():
+            audio_paths[stored_path] = true
+            var recovered_path := "%s/recovered-%s" % [
+                stored_path.get_base_dir(), stored_path.get_file()]
+            audio_paths[recovered_path] = true
+    if not take_id.is_empty():
+        audio_paths["%s/%s.wav" % [RECORDINGS_DIRECTORY, take_id]] = true
+
+    var delete_succeeded := true
+    for path_variant in audio_paths.keys():
+        var path := str(path_variant)
+        if not _is_recording_library_path(path) or \
+                _recording_path_referenced_elsewhere(path, take_id) or \
+                not FileAccess.file_exists(path):
+            continue
+        delete_succeeded = delete_succeeded and \
+            DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) == OK
+    if not delete_succeeded:
+        recording_delete_overlay.visible = false
+        audio_status.text = "RECORDING COULD NOT BE DELETED"
+        return
+
+    var metadata_path := "%s/%s.json" % [RECORDINGS_DIRECTORY, take_id]
+    if FileAccess.file_exists(metadata_path) and _is_recording_library_path(metadata_path):
+        if DirAccess.remove_absolute(ProjectSettings.globalize_path(metadata_path)) != OK:
+            recording_delete_overlay.visible = false
+            audio_status.text = "RECORDING COULD NOT BE DELETED"
+            return
+    take_index = _recording_index_by_id(take_id)
+    if take_index >= 0:
+        recordings.remove_at(take_index)
+    recording_delete_overlay.visible = false
+    selected_recording_id = ""
+    _rebuild_recordings_list()
+    audio_status.text = "RECORDING DELETED"
+
+func _is_recording_library_path(path: String) -> bool:
+    if path.is_empty():
+        return false
+    var root_path := ProjectSettings.globalize_path(RECORDINGS_DIRECTORY).simplify_path()
+    var absolute_path := ProjectSettings.globalize_path(path).simplify_path()
+    return absolute_path.begins_with(root_path + "/") or \
+        absolute_path.begins_with(root_path + "\\")
+
+func _recording_path_referenced_elsewhere(path: String, deleting_take_id: String) -> bool:
+    var absolute_path := ProjectSettings.globalize_path(path).simplify_path()
+    for other_take in recordings:
+        if str(other_take.get("id", "")) == deleting_take_id:
+            continue
+        for path_key in ["wav_path", "source_wav_path"]:
+            var other_path := str(other_take.get(path_key, ""))
+            if not other_path.is_empty() and \
+                    ProjectSettings.globalize_path(other_path).simplify_path() == absolute_path:
+                return true
+    return false
+
 func _toggle_recording_playback(take_id: String) -> void:
     if playback_recording_id == take_id:
         _stop_recording_playback()
@@ -2975,21 +3364,37 @@ func _start_recording_playback(take_id: String) -> void:
     _stop_recording_playback()
     _release_all_performance()
     playback_restore_state = {"tonic": tonic, "minor": minor, "octave": octave, "bpm": bpm,
-        "chord_note_count": chord_note_count}
-    var schema_version := int(take.get("schema_version", 0))
-    var raw_events: Variant = take.get("events", [])
-    if schema_version < RECORDING_SCHEMA_VERSION or not raw_events is Array or (raw_events as Array).is_empty():
-        var legacy_wav := _load_recording_wav(str(take.get("wav_path", "")))
-        if legacy_wav != null and recording_wav_player != null:
-            recording_wav_player.stream = legacy_wav
-            recording_wav_player.play()
-            playback_uses_wav = true
-            playback_events.clear()
-            playback_event_index = 0
-            playback_started_msec = Time.get_ticks_msec()
-            playback_recording_id = take_id
-            _rebuild_recordings_list()
-            return
+        "chord_note_count": chord_note_count, "color": current_color, "color_bank": color_bank}
+    var normalized_events := _normalized_recording_events(take)
+    var resolved_wav := _resolve_recording_wav_path(take)
+    var recorded_wav := _load_recording_wav(resolved_wav)
+    if recorded_wav != null and recording_wav_player != null:
+        # The rendered WAV is the authoritative sound of a take. Re-synthesizing
+        # an incomplete legacy timeline can collapse every note-on/off into one
+        # frame and appear to play while producing silence. Keep the timeline in
+        # parallel so it can still animate the player-piano view.
+        # On Android the low-latency Oboe stream and Godot's WAV player should
+        # not compete for the device. Pause Oboe for the take, then restart it
+        # with a retry after the WAV stream has fully released the route.
+        if OS.get_name() == "Android" and synth.has_method("stop_native_audio") and \
+                synth.has_method("is_native_audio_running") and bool(synth.is_native_audio_running()):
+            synth.stop_native_audio()
+            playback_paused_native_audio = true
+        recording_wav_player.stream = recorded_wav
+        recording_wav_player.play()
+        playback_uses_wav = true
+        playback_events = normalized_events.duplicate(true)
+        playback_event_index = 0
+        playback_started_msec = Time.get_ticks_msec()
+        playback_duration_msec = maxi(
+            int(round(recorded_wav.get_length() * 1000.0)),
+            _recording_timeline_duration_ms(take, normalized_events))
+        playback_recording_id = take_id
+        _rebuild_recordings_list()
+        return
+    if normalized_events.is_empty():
+        audio_status.text = "RECORDING AUDIO IS UNAVAILABLE"
+        return
     playback_uses_wav = false
     synth.set_tonic(int(take.get("tonic", tonic)))
     synth.set_minor(bool(take.get("minor", minor)))
@@ -3001,14 +3406,48 @@ func _start_recording_playback(take_id: String) -> void:
         synth.set_bpm(float(bpm))
         bpm_control.set_bpm(bpm)
         _apply_tempo_synced_parameters()
-    playback_events = (take.get("events", []) as Array).duplicate(true)
+    playback_events = normalized_events.duplicate(true)
     playback_event_index = 0
     playback_started_msec = Time.get_ticks_msec()
+    playback_duration_msec = _recording_timeline_duration_ms(take, normalized_events)
     playback_recording_id = take_id
     _rebuild_recordings_list()
 
+func _show_recording_keystrokes(take_id: String) -> void:
+    if playback_recording_id != take_id or playback_events.is_empty() or performance == null:
+        return
+    var take := _recording_by_id(take_id)
+    if take.is_empty():
+        return
+    playback_visualizing = true
+    recordings_screen.visible = false
+    _refresh_record_button()
+    performance.clear_playback_pressed_degrees()
+    tonic = clampi(int(take.get("tonic", tonic)), 0, KEY_NAMES.size() - 1)
+    minor = bool(take.get("minor", minor))
+    octave = clampi(int(take.get("octave", octave)), MIN_OCTAVE, MAX_OCTAVE)
+    chord_note_count = clampi(int(take.get("chord_note_count", chord_note_count)), MIN_CHORD_NOTES, MAX_CHORD_NOTES)
+    current_color = clampi(int(take.get("color", 0)), 0, 24)
+    color_bank = clampi(int(take.get("color_bank", 0)), 0, 2)
+    playback_visual_inversions = _recording_initial_inversions(take)
+    _refresh_harmony_labels()
+    performance.set_inversions(playback_visual_inversions)
+    _set_playback_color_visual(current_color, color_bank)
+    # Reconstruct any keys that are already held if View is selected after
+    # playback has begun, then continue animating from the current timestamp.
+    for event_index in range(playback_event_index):
+        _apply_recorded_event_visual(playback_events[event_index])
+    audio_status.text = "PLAYER PIANO · %s" % str(take.get("name", "RECORDING")).to_upper()
+
 func _process_recording_playback() -> void:
     if playback_uses_wav:
+        var elapsed := maxi(0, int(round(recording_wav_player.get_playback_position() * 1000.0))) \
+            if recording_wav_player != null else 0
+        while playback_event_index < playback_events.size() and \
+                int(playback_events[playback_event_index].get("time_ms", 0)) <= elapsed:
+            if playback_visualizing:
+                _apply_recorded_event_visual(playback_events[playback_event_index])
+            playback_event_index += 1
         if recording_wav_player == null or not recording_wav_player.playing:
             _stop_recording_playback()
         return
@@ -3020,20 +3459,32 @@ func _process_recording_playback() -> void:
     while playback_event_index < playback_events.size() and int(playback_events[playback_event_index].get("time_ms", 0)) <= elapsed:
         _apply_recorded_event(playback_events[playback_event_index])
         playback_event_index += 1
-    if playback_event_index >= playback_events.size() and elapsed >= int(take.get("duration_ms", 0)):
+    if playback_event_index >= playback_events.size() and elapsed >= playback_duration_msec:
         _stop_recording_playback()
+
+func _recording_timeline_duration_ms(take: Dictionary, events: Array[Dictionary]) -> int:
+    var latest_event_ms := 0
+    for event in events:
+        latest_event_ms = maxi(latest_event_ms, int(event.get("time_ms", 0)))
+    var declared_duration := clampi(int(take.get("duration_ms", 0)), 0, MAX_RECORDING_MSEC)
+    # Some early timeline-only metadata omitted duration_ms. Never terminate
+    # before its final event, and leave a short audible window when every legacy
+    # event was stored at time zero.
+    return maxi(maxi(declared_duration, latest_event_ms), 250 if latest_event_ms == 0 else 0)
 
 func _apply_recorded_event(event: Dictionary) -> void:
     var event_type := str(event.get("type", ""))
     var degree := int(event.get("degree", 0))
     match event_type:
         "chord_on":
-            synth.chord_on(degree, int(event.get("color", 0)), float(event.get("velocity", 0.85)), int(event.get("inversion", 0)))
+            synth.chord_on(degree, int(event.get("color", 0)), float(event.get("velocity", 0.85)),
+                clampi(int(event.get("inversion", 0)), -2, 2))
         "chord_morph":
-            synth.chord_morph(degree, int(event.get("color", 0)), float(event.get("velocity", 0.85)), int(event.get("inversion", 0)))
+            synth.chord_morph(degree, int(event.get("color", 0)), float(event.get("velocity", 0.85)),
+                clampi(int(event.get("inversion", 0)), -2, 2))
         "strum_note":
             synth.chord_strum_note(degree, int(event.get("note_index", 0)), int(event.get("color", 0)),
-                float(event.get("velocity", 0.85)), int(event.get("inversion", 0)),
+                float(event.get("velocity", 0.85)), clampi(int(event.get("inversion", 0)), -2, 2),
                 int(event.get("string_count", 6)), float(event.get("tone_offset", 0.5)), bool(event.get("polyphonic", false)))
         "chord_off":
             synth.chord_off(degree)
@@ -3051,9 +3502,59 @@ func _apply_recorded_event(event: Dictionary) -> void:
             synth.set_octave(int(event.get("octave", octave)))
             if synth.has_method("set_chord_note_count") and event.has("chord_note_count"):
                 synth.set_chord_note_count(int(event["chord_note_count"]))
+    if playback_visualizing:
+        _apply_recorded_event_visual(event)
+
+func _apply_recorded_event_visual(event: Dictionary) -> void:
+    if performance == null:
+        return
+    var event_type := str(event.get("type", ""))
+    var degree := int(event.get("degree", 0))
+    match event_type:
+        "chord_on", "chord_morph", "strum_note":
+            performance.set_playback_degree_pressed(degree, true)
+            var recorded_inversion := clampi(int(event.get("inversion", 0)), -2, 2)
+            playback_visual_inversions[degree] = recorded_inversion
+            performance.set_inversions(playback_visual_inversions)
+            _set_playback_color_visual(int(event.get("color", current_color)))
+            last_degree = degree
+            chord_label.text = str(synth.chord_name(
+                degree, current_color, recorded_inversion)) if synth.has_method("chord_name") else "DEGREE %d" % degree
+            detail_label.text = "DEGREE %d" % degree if recorded_inversion == 0 else \
+                "DEGREE %d · INVERSION %d" % [degree, recorded_inversion]
+        "chord_off":
+            performance.set_playback_degree_pressed(degree, false)
+        "all_off":
+            performance.clear_playback_pressed_degrees()
+        "color":
+            _set_playback_color_visual(int(event.get("color", current_color)), int(event.get("bank", -1)))
+        "harmony":
+            tonic = clampi(int(event.get("tonic", tonic)), 0, KEY_NAMES.size() - 1)
+            minor = bool(event.get("minor", minor))
+            octave = clampi(int(event.get("octave", octave)), MIN_OCTAVE, MAX_OCTAVE)
+            if event.has("chord_note_count"):
+                chord_note_count = clampi(int(event["chord_note_count"]), MIN_CHORD_NOTES, MAX_CHORD_NOTES)
+            _refresh_harmony_labels()
+            performance.set_inversions(playback_visual_inversions)
+
+func _recording_initial_inversions(take: Dictionary) -> Dictionary:
+    var result: Dictionary = {}
+    var stored: Variant = take.get("degree_inversions", {})
+    for degree in range(1, 8):
+        result[degree] = clampi(int((stored as Dictionary).get(
+            degree, (stored as Dictionary).get(str(degree), 0))), -2, 2) if stored is Dictionary else 0
+    return result
+
+func _set_playback_color_visual(color_index: int, bank_hint := -1) -> void:
+    current_color = clampi(color_index, 0, 24)
+    if color_selector != null:
+        color_selector.set_display_color(current_color, bank_hint)
+        color_bank = color_selector.get_color_bank()
+    _refresh_color_bank_buttons()
 
 func _stop_recording_playback() -> void:
     if playback_recording_id.is_empty():
+        _refresh_record_button()
         return
     if synth != null:
         synth.all_notes_off()
@@ -3070,11 +3571,54 @@ func _stop_recording_playback() -> void:
     if recording_wav_player != null:
         recording_wav_player.stop()
         recording_wav_player.stream = null
+    var should_resume_native_audio := playback_paused_native_audio
+    if performance != null:
+        performance.clear_playback_pressed_degrees()
+    if playback_visualizing:
+        tonic = clampi(int(playback_restore_state.get("tonic", tonic)), 0, KEY_NAMES.size() - 1)
+        minor = bool(playback_restore_state.get("minor", minor))
+        octave = clampi(int(playback_restore_state.get("octave", octave)), MIN_OCTAVE, MAX_OCTAVE)
+        chord_note_count = clampi(int(playback_restore_state.get("chord_note_count", chord_note_count)),
+            MIN_CHORD_NOTES, MAX_CHORD_NOTES)
+        current_color = int(playback_restore_state.get("color", current_color))
+        color_bank = clampi(int(playback_restore_state.get("color_bank", color_bank)), 0, 2)
+        _refresh_harmony_labels()
+        if color_selector != null:
+            color_selector.set_display_color(current_color, color_bank)
+        _refresh_color_bank_buttons()
+    playback_visual_inversions.clear()
+    playback_visualizing = false
     playback_uses_wav = false
     playback_recording_id = ""
     playback_events.clear()
     playback_event_index = 0
+    playback_duration_msec = 0
+    _refresh_record_button()
     _rebuild_recordings_list()
+    if should_resume_native_audio:
+        _resume_native_audio_after_recording.call_deferred(0)
+
+func _resume_native_audio_after_recording(attempt: int) -> void:
+    if OS.get_name() != "Android" or synth == null:
+        playback_paused_native_audio = false
+        return
+    if playback_uses_wav:
+        return
+    if synth.has_method("is_native_audio_running") and bool(synth.is_native_audio_running()):
+        playback_paused_native_audio = false
+        return
+    if synth.has_method("start_native_audio") and bool(synth.start_native_audio()):
+        playback_paused_native_audio = false
+        active_audio_sample_rate = int(synth.native_sample_rate())
+        active_audio_buffer_frames = int(synth.native_buffer_size_frames())
+        _refresh_native_audio_status()
+        return
+    if attempt < 4 and is_inside_tree():
+        get_tree().create_timer(0.05).timeout.connect(
+            _resume_native_audio_after_recording.bind(attempt + 1), CONNECT_ONE_SHOT)
+    else:
+        playback_paused_native_audio = false
+        audio_status.text = "NATIVE AUDIO COULD NOT RESUME"
 
 func _format_duration(duration_ms: int) -> String:
     var total_seconds := maxi(0, int(round(float(duration_ms) / 1000.0)))
@@ -3564,16 +4108,18 @@ func _build_factory_sound_presets() -> void:
         {"name": "Sine", "factory": true, "patch": _sound_patch(0, 0.0, 0.0, 18000.0, 0.05, 0.0, 0.008, 0.12, 0.78, 0.18, 0.3, 0.0, 0.0, 0.0, 0.6, 4.0, 0.0, 0.24, 0.18, 0.0, 0.5, 0.5)},
         {"name": "Saw", "factory": true, "patch": _sound_patch(1, 0.08, 0.01, 6000.0, 0.18, 0.18, 0.008, 0.16, 0.72, 0.25, 0.3, 0.0, 0.0, 0.08, 0.65, 4.5, 0.03, 0.24, 0.18, 0.05, 0.52, 0.55)},
         {"name": "Harp Pluck", "factory": true, "patch": _patch_with(_sound_patch(2, 0.64, 0.014, 9400.0, 0.06, 0.40, 0.002, 3.40, 0.0, 1.75, 0.3, 0.0, 0.0, 0.010, 0.42, 2.2, 0.0, 0.27, 0.08, 0.16, 0.68, 0.58), {"instrument_model": 9, "filter_attack": 0.001, "filter_decay": 0.85, "filter_sustain": 0.12, "filter_release": 1.40, "reverb_type": 1, "eq_low": 0.6, "eq_low_freq": 140.0, "eq_mid": -0.8, "eq_mid_freq": 1250.0, "eq_high": 0.9, "eq_high_freq": 6800.0})},
-        {"name": "Flute", "factory": true, "patch": _patch_with(_sound_patch(0, 0.22, 0.090, 9800.0, 0.05, 0.08, 0.055, 0.22, 0.91, 0.36, 5.10, 0.08, 0.0, 0.018, 0.48, 2.4, 0.0, 0.28, 0.08, 0.11, 0.54, 0.76), {"instrument_model": 3, "lfo1_amount": 0.038, "lfo1_retrigger": false, "reverb_type": 1, "eq_low": -1.0, "eq_low_freq": 180.0, "eq_mid": 0.8, "eq_mid_freq": 2400.0, "eq_high": -0.5, "eq_high_freq": 9200.0})},
+        {"name": "Flute", "factory": true, "patch": _patch_with(_sound_patch(0, 0.18, 0.26, 8800.0, 0.03, 0.04, 0.055, 0.12, 0.88, 0.32, 5.10, 0.06, 0.0, 0.008, 0.42, 2.0, 0.0, 0.24, 0.05, 0.10, 0.44, 0.82), {"instrument_model": 3, "lfo1_amount": 0.030, "lfo1_retrigger": false, "reverb_type": 1, "reverb_high_cut": 10500.0, "reverb_tone": 0.62, "synth_level": 0.78, "stereo_width": 0.86, "eq_low": -1.5, "eq_low_freq": 180.0, "eq_mid": 0.6, "eq_mid_freq": 2600.0, "eq_high": 0.4, "eq_high_freq": 7800.0})},
         {"name": "Acoustic Guitar (Fingered)", "factory": true, "patch": _patch_with(_sound_patch(2, 0.34, 0.010, 6100.0, 0.08, 0.52, 0.003, 2.15, 0.0, 0.62, 0.35, 0.0, 0.0, 0.012, 0.38, 2.2, 0.0, 0.22, 0.08, 0.09, 0.36, 0.72), {"instrument_model": 1, "filter_attack": 0.001, "filter_decay": 0.68, "filter_sustain": 0.18, "filter_release": 0.55, "eq_low": 1.2, "eq_low_freq": 125.0, "eq_mid": -1.2, "eq_mid_freq": 2200.0, "eq_high": -0.8, "eq_high_freq": 7800.0})},
-        {"name": "Acoustic Guitar (Picked)", "factory": true, "patch": _patch_with(_sound_patch(2, 0.76, 0.028, 9200.0, 0.07, 0.68, 0.001, 1.72, 0.0, 0.48, 0.35, 0.0, 0.0, 0.010, 0.44, 2.2, 0.0, 0.18, 0.06, 0.075, 0.34, 0.65), {"instrument_model": 1, "filter_attack": 0.001, "filter_decay": 0.46, "filter_sustain": 0.10, "filter_release": 0.42, "eq_low": 0.8, "eq_low_freq": 115.0, "eq_mid": -1.5, "eq_mid_freq": 1850.0, "eq_high": 0.7, "eq_high_freq": 7200.0})},
-        {"name": "Warm Pad", "factory": true, "patch": _patch_with(_sound_patch(1, 0.12, 0.008, 2400.0, 0.22, 0.22, 0.62, 1.10, 0.78, 2.40, 0.18, 0.0, 0.16, 0.38, 0.34, 7.0, 0.12, 0.42, 0.28, 0.42, 0.82, 0.66), {"drift": 7.0, "phase_reset": false})},
-        {"name": "Vibraphone", "factory": true, "patch": _patch_with(_sound_patch(0, 0.82, 0.010, 14200.0, 0.025, 0.06, 0.001, 4.20, 0.0, 2.80, 4.8, 0.0, 0.0, 0.0, 0.5, 2.0, 0.0, 0.18, 0.06, 0.13, 0.58, 0.60), {"instrument_model": 6, "tremolo_depth": 0.24, "tremolo_rate": 4.8, "reverb_type": 1, "eq_low": -0.8, "eq_low_freq": 100.0, "eq_mid": -1.0, "eq_mid_freq": 1250.0, "eq_high": 1.2, "eq_high_freq": 6200.0})},
-        {"name": "Trumpet", "factory": true, "patch": _patch_with(_sound_patch(1, 0.74, 0.028, 6800.0, 0.10, 0.54, 0.040, 0.22, 0.90, 0.18, 5.15, 0.055, 0.0, 0.010, 0.50, 2.2, 0.0, 0.18, 0.05, 0.055, 0.30, 0.76), {"instrument_model": 4, "filter_attack": 0.045, "filter_decay": 0.24, "filter_sustain": 0.78, "filter_release": 0.16, "lfo1_amount": 0.025, "lfo1_retrigger": false, "eq_low": -1.0, "eq_low_freq": 160.0, "eq_mid": 1.0, "eq_mid_freq": 1350.0, "eq_high": 0.6, "eq_high_freq": 5200.0})},
+        {"name": "Acoustic Guitar (Picked)", "factory": true, "patch": _patch_with(_sound_patch(2, 0.42, 0.012, 5600.0, 0.05, 0.42, 0.002, 2.35, 0.0, 0.72, 0.35, 0.0, 0.0, 0.006, 0.32, 1.8, 0.0, 0.18, 0.05, 0.035, 0.30, 0.82), {"instrument_model": 1, "filter_attack": 0.001, "filter_decay": 0.68, "filter_sustain": 0.12, "filter_release": 0.58, "synth_level": 0.78, "compressor": 0.08, "compressor_threshold": -12.0, "compressor_ratio": 1.8, "compressor_attack": 0.010, "compressor_release": 0.10, "compressor_knee": 8.0, "stereo_width": 0.90, "eq_low": 2.8, "eq_low_freq": 125.0, "eq_mid": 1.4, "eq_mid_freq": 420.0, "eq_high": -2.6, "eq_high_freq": 5200.0})},
+        {"name": "Warm Pad", "factory": true, "patch": _patch_with(_sound_patch(2, 0.06, 0.11, 1650.0, 0.10, 0.12, 0.72, 1.50, 0.76, 3.40, 0.16, 0.008, 0.12, 0.30, 0.28, 7.5, 0.06, 0.38, 0.16, 0.34, 0.75, 0.82), {"drift": 7.0, "phase_reset": false, "synth_level": 0.68, "compressor": 0.10, "compressor_threshold": -18.0, "compressor_ratio": 1.7, "compressor_attack": 0.035, "compressor_release": 0.28, "compressor_knee": 10.0, "stereo_width": 1.25, "reverb_type": 1, "reverb_decay": 4200.0, "reverb_high_cut": 6500.0, "reverb_tone": 0.30, "eq_low": 2.0, "eq_low_freq": 160.0, "eq_mid": 1.0, "eq_mid_freq": 480.0, "eq_high": -2.4, "eq_high_freq": 6000.0})},
+        {"name": "Vibraphone", "factory": true, "patch": _patch_with(_sound_patch(0, 0.58, 0.018, 10500.0, 0.02, 0.08, 0.001, 4.20, 0.0, 3.20, 4.8, 0.0, 0.0, 0.0, 0.5, 2.0, 0.0, 0.18, 0.05, 0.10, 0.50, 0.68), {"instrument_model": 6, "synth_level": 0.78, "tremolo_depth": 0.18, "tremolo_rate": 4.8, "reverb_type": 1, "eq_low": 0.8, "eq_low_freq": 160.0, "eq_mid": 1.5, "eq_mid_freq": 650.0, "eq_high": -1.0, "eq_high_freq": 6000.0})},
+        {"name": "Trumpet", "factory": true, "patch": _patch_with(_sound_patch(1, 0.86, 0.035, 9000.0, 0.04, 0.50, 0.012, 0.14, 0.88, 0.16, 5.20, 0.035, 0.0, 0.0, 0.40, 1.8, 0.0, 0.18, 0.04, 0.025, 0.25, 0.62), {"instrument_model": 4, "filter_attack": 0.010, "filter_decay": 0.16, "filter_sustain": 0.85, "filter_release": 0.15, "lfo1_amount": 0.018, "lfo1_retrigger": false, "reverb_type": 0, "reverb_decay": 700.0, "reverb_pre_delay": 10.0, "reverb_high_cut": 8500.0, "reverb_tone": 0.62, "synth_level": 0.70, "drive": 0.05, "compressor": 0.08, "compressor_threshold": -14.0, "compressor_ratio": 1.8, "stereo_width": 0.82, "eq_low": -0.8, "eq_low_freq": 180.0, "eq_mid": 2.0, "eq_mid_freq": 1200.0, "eq_high": 1.2, "eq_high_freq": 4800.0})},
+        {"name": "Low Brass Quartet", "factory": true, "patch": _patch_with(_sound_patch(1, 0.78, 0.030, 6500.0, 0.05, 0.42, 0.018, 0.22, 0.90, 0.28, 4.55, 0.025, 0.0, 0.0, 0.34, 2.0, 0.0, 0.22, 0.04, 0.030, 0.30, 0.72), {"instrument_model": 4, "drift": 3.4, "phase_reset": false, "filter_attack": 0.016, "filter_decay": 0.20, "filter_sustain": 0.84, "filter_release": 0.25, "lfo1_amount": 0.014, "lfo1_retrigger": false, "reverb_type": 0, "reverb_decay": 850.0, "reverb_pre_delay": 8.0, "reverb_high_cut": 7200.0, "reverb_tone": 0.56, "synth_level": 0.68, "drive": 0.035, "compressor": 0.10, "compressor_threshold": -15.0, "compressor_ratio": 2.0, "compressor_attack": 0.018, "compressor_release": 0.14, "compressor_knee": 7.0, "stereo_width": 1.05, "eq_low": 1.2, "eq_low_freq": 120.0, "eq_mid": 2.2, "eq_mid_freq": 800.0, "eq_high": 0.5, "eq_high_freq": 4200.0})},
+        {"name": "High Brass Quartet", "factory": true, "patch": _patch_with(_sound_patch(1, 0.90, 0.028, 10500.0, 0.04, 0.52, 0.014, 0.18, 0.88, 0.20, 5.05, 0.030, 0.0, 0.0, 0.40, 2.0, 0.0, 0.20, 0.04, 0.028, 0.28, 0.68), {"instrument_model": 4, "drift": 2.7, "phase_reset": false, "filter_attack": 0.012, "filter_decay": 0.18, "filter_sustain": 0.84, "filter_release": 0.18, "lfo1_amount": 0.016, "lfo1_retrigger": false, "reverb_type": 0, "reverb_decay": 760.0, "reverb_pre_delay": 8.0, "reverb_high_cut": 9000.0, "reverb_tone": 0.64, "synth_level": 0.66, "drive": 0.045, "compressor": 0.09, "compressor_threshold": -15.0, "compressor_ratio": 1.9, "compressor_attack": 0.014, "compressor_release": 0.12, "compressor_knee": 7.0, "stereo_width": 1.08, "eq_low": -1.0, "eq_low_freq": 190.0, "eq_mid": 2.2, "eq_mid_freq": 1500.0, "eq_high": 1.0, "eq_high_freq": 5800.0})},
         {"name": "Piano", "factory": true, "patch": _patch_with(_sound_patch(2, 0.72, 0.026, 13800.0, 0.04, 0.58, 0.001, 3.40, 0.045, 0.72, 0.3, 0.0, 0.0, 0.0, 0.5, 2.0, 0.0, 0.17, 0.05, 0.09, 0.40, 0.68), {"instrument_model": 2, "filter_attack": 0.001, "filter_decay": 0.90, "filter_sustain": 0.16, "filter_release": 0.72, "eq_low": 0.8, "eq_low_freq": 115.0, "eq_mid": -0.9, "eq_mid_freq": 720.0, "eq_high": 0.8, "eq_high_freq": 6200.0})},
         {"name": "Electric Piano", "factory": true, "patch": _patch_with(_sound_patch(0, 0.72, 0.010, 8200.0, 0.055, 0.32, 0.002, 3.20, 0.16, 1.30, 0.26, 0.0, 0.0, 0.11, 0.36, 4.2, 0.0, 0.24, 0.08, 0.09, 0.46, 0.70), {"instrument_model": 7, "tremolo_depth": 0.16, "tremolo_rate": 4.25, "reverb_type": 0, "eq_low": 0.7, "eq_low_freq": 130.0, "eq_mid": -1.1, "eq_mid_freq": 1450.0, "eq_high": 1.0, "eq_high_freq": 5400.0})},
         {"name": "Organ", "factory": true, "patch": _patch_with(_sound_patch(0, 0.78, 0.0, 11200.0, 0.03, 0.0, 0.004, 0.04, 0.99, 0.16, 0.3, 0.0, 0.0, 0.16, 0.68, 4.6, 0.0, 0.22, 0.06, 0.075, 0.42, 0.72), {"instrument_model": 8, "phase_reset": false, "drift": 0.45, "tremolo_depth": 0.07, "tremolo_rate": 6.2, "stereo_width": 1.25, "eq_low": 0.5, "eq_low_freq": 105.0, "eq_mid": 0.4, "eq_mid_freq": 900.0, "eq_high": -0.5, "eq_high_freq": 7600.0})},
-        {"name": "Bassoon", "factory": true, "patch": _patch_with(_sound_patch(2, 0.58, 0.070, 4200.0, 0.11, 0.18, 0.070, 0.24, 0.90, 0.30, 4.65, 0.045, 0.0, 0.008, 0.42, 2.0, 0.0, 0.24, 0.06, 0.055, 0.30, 0.82), {"instrument_model": 5, "lfo1_amount": 0.022, "lfo1_retrigger": false, "eq_low": 0.8, "eq_low_freq": 145.0, "eq_mid": 1.1, "eq_mid_freq": 720.0, "eq_high": -1.8, "eq_high_freq": 5200.0})},
+        {"name": "Bassoon", "factory": true, "patch": _patch_with(_sound_patch(2, 0.70, 0.025, 3800.0, 0.09, 0.24, 0.018, 0.14, 0.88, 0.20, 4.65, 0.030, 0.0, 0.0, 0.36, 1.8, 0.0, 0.20, 0.04, 0.025, 0.28, 0.78), {"instrument_model": 5, "filter_attack": 0.016, "filter_decay": 0.16, "filter_sustain": 0.84, "filter_release": 0.18, "lfo1_amount": 0.018, "lfo1_retrigger": false, "reverb_type": 0, "reverb_decay": 620.0, "reverb_pre_delay": 6.0, "reverb_high_cut": 5000.0, "reverb_tone": 0.34, "synth_level": 0.72, "compressor": 0.06, "compressor_threshold": -14.0, "compressor_ratio": 1.6, "stereo_width": 0.62, "eq_low": 1.4, "eq_low_freq": 170.0, "eq_mid": 2.6, "eq_mid_freq": 950.0, "eq_high": -2.8, "eq_high_freq": 4300.0})},
     ]
     current_sound_patch = (factory_sound_presets[0]["patch"] as Dictionary).duplicate(true)
 
@@ -3641,6 +4187,13 @@ func _sound_patch(
         "reverb_type": 0,
         "reverb_size": reverb_size,
         "reverb_damping": reverb_damping,
+        "reverb_decay": lerpf(900.0, 4500.0, reverb_size),
+        "reverb_pre_delay": 18.0,
+        "reverb_low_cut": 80.0,
+        "reverb_high_cut": 12000.0,
+        "reverb_tone": clampf(0.78 - (reverb_damping * 0.56), 0.0, 1.0),
+        "reverb_gain": 0.0,
+        "reverb_late": true,
         "synth_level": 1.0,
         "drive": 0.0,
         "compressor": 0.0,
@@ -3708,6 +4261,11 @@ func _complete_sound_patch(patch: Dictionary) -> Dictionary:
         completed["filter_decay"] = float(patch.get("decay", completed["decay"]))
         completed["filter_sustain"] = float(patch.get("sustain", completed["sustain"]))
         completed["filter_release"] = float(patch.get("release", completed["release"]))
+    if not patch.has("reverb_decay"):
+        completed["reverb_decay"] = lerpf(
+            900.0, 4500.0, clampf(float(patch.get("reverb_size", 0.5)), 0.0, 1.0))
+        completed["reverb_tone"] = clampf(
+            0.78 - (float(patch.get("reverb_damping", 0.45)) * 0.56), 0.0, 1.0)
     for layer in range(1, 3):
         var prefix := "sample%d_" % layer
         completed[prefix + "root"] = clampi(int(completed[prefix + "root"]), 0, 127)
@@ -3851,7 +4409,20 @@ func _apply_sound_patch() -> void:
             clampf(float(current_sound_patch["delay_mix"]) + (space * 0.22), 0.0, 0.75),
             _synced_delay_time(),
             float(current_sound_patch["delay_feedback"]))
-    if synth.has_method("set_reverb"):
+    if synth.has_method("set_reverb_extended"):
+        synth.set_reverb_extended(
+            int(current_sound_patch["reverb_type"]),
+            clampf(float(current_sound_patch["reverb_mix"]) + (space * 0.30), 0.0, 0.75),
+            float(current_sound_patch["reverb_size"]),
+            float(current_sound_patch["reverb_damping"]),
+            float(current_sound_patch["reverb_decay"]),
+            float(current_sound_patch["reverb_pre_delay"]),
+            float(current_sound_patch["reverb_low_cut"]),
+            float(current_sound_patch["reverb_high_cut"]),
+            float(current_sound_patch["reverb_tone"]),
+            float(current_sound_patch["reverb_gain"]),
+            bool(current_sound_patch["reverb_late"]))
+    elif synth.has_method("set_reverb"):
         synth.set_reverb(
             int(current_sound_patch["reverb_type"]),
             clampf(float(current_sound_patch["reverb_mix"]) + (space * 0.30), 0.0, 0.75),
@@ -4002,6 +4573,11 @@ func _load_settings() -> void:
         int(config.get_value("play", "chord_note_count", chord_note_count)),
         MIN_CHORD_NOTES,
         MAX_CHORD_NOTES)
+    chord_offset_enabled = bool(config.get_value("play", "chord_offset_enabled", chord_offset_enabled))
+    chord_offset_ms = clampf(
+        float(config.get_value("play", "chord_offset_ms", chord_offset_ms)),
+        0.0,
+        MAX_CHORD_OFFSET_MS)
     strum_note_count = clampi(
         int(config.get_value("play", "strum_note_count", strum_note_count)),
         MIN_STRUM_NOTES,
@@ -4053,6 +4629,8 @@ func _save_settings() -> void:
     config.set_value("play", "color_bank", color_bank)
     config.set_value("play", "effect", PLAY_EFFECTS[play_effect_index])
     config.set_value("play", "chord_note_count", chord_note_count)
+    config.set_value("play", "chord_offset_enabled", chord_offset_enabled)
+    config.set_value("play", "chord_offset_ms", chord_offset_ms)
     config.set_value("play", "strum_note_count", strum_note_count)
     config.set_value("play", "strum_tone_offset", strum_tone_offset)
     config.set_value("play", "strum_polyphonic", strum_polyphonic)
@@ -4195,9 +4773,12 @@ func _refresh_key_family_button() -> void:
     key_family_button.add_theme_stylebox_override("hover", _rounded_box(Color("#40444D"), 12.0))
 
 func _begin_inversion_edit() -> void:
+    if inversion_editing:
+        return
     _release_all_performance()
     draft_inversions = degree_inversions.duplicate(true)
     inversion_editing = true
+    _set_inversion_surface_access(true)
     performance.set_inversions(draft_inversions)
     performance.set_inversion_mode(true)
     _refresh_inversion_actions()
@@ -4208,6 +4789,7 @@ func _confirm_inversion_edit() -> void:
     _release_all_performance()
     degree_inversions = draft_inversions.duplicate(true)
     inversion_editing = false
+    _set_inversion_surface_access(false)
     performance.set_inversion_mode(false)
     performance.set_inversions(degree_inversions)
     _refresh_inversion_actions()
@@ -4220,10 +4802,33 @@ func _cancel_inversion_edit() -> void:
     _release_all_performance()
     draft_inversions = degree_inversions.duplicate(true)
     inversion_editing = false
+    _set_inversion_surface_access(false)
     performance.set_inversion_mode(false)
     performance.set_inversions(degree_inversions)
     _refresh_inversion_actions()
     _refresh_harmony_labels()
+
+func _set_inversion_surface_access(enabled: bool) -> void:
+    if performance == null:
+        return
+    if enabled:
+        inversion_surface_restore_index = performance.get_index()
+        inversion_surface_restore_z_index = performance.z_index
+        # The outside-tap backdrop is modal during the Key screen. Put only the
+        # performance surface above it while editing so degree taps and drags
+        # reach the keys, while unrelated controls remain safely blocked.
+        if key_overlay_backdrop != null:
+            performance.z_index = maxi(performance.z_index, key_overlay_backdrop.z_index + 1)
+            if performance.get_parent() == self and key_overlay_backdrop.get_parent() == self:
+                var backdrop_index := key_overlay_backdrop.get_index()
+                if performance.get_index() < backdrop_index:
+                    backdrop_index -= 1
+                move_child(performance, backdrop_index + 1)
+        return
+    performance.z_index = inversion_surface_restore_z_index
+    if inversion_surface_restore_index >= 0 and performance.get_parent() == self:
+        move_child(performance, clampi(inversion_surface_restore_index, 0, get_child_count() - 1))
+    inversion_surface_restore_index = -1
 
 func _refresh_inversion_actions() -> void:
     if inversion_button != null:
@@ -4386,6 +4991,32 @@ func _on_chord_note_count_changed(value: float) -> void:
         "chord_note_count": chord_note_count,
     })
     _save_settings()
+
+func _toggle_chord_offset() -> void:
+    chord_offset_enabled = not chord_offset_enabled
+    _refresh_chord_offset_controls()
+    _apply_chord_humanize()
+    _save_settings()
+
+func _on_chord_offset_changed(value: float) -> void:
+    chord_offset_ms = clampf(value, 0.0, MAX_CHORD_OFFSET_MS)
+    _refresh_chord_offset_controls()
+    _apply_chord_humanize()
+    _save_settings()
+
+func _refresh_chord_offset_controls() -> void:
+    if chord_offset_button != null:
+        _style_toggle_button(chord_offset_button, "OFFSET", chord_offset_enabled)
+    if chord_offset_value_label != null:
+        chord_offset_value_label.text = "%d MS MAX" % int(round(chord_offset_ms))
+    if chord_offset_slider != null and not is_equal_approx(chord_offset_slider.value, chord_offset_ms):
+        chord_offset_slider.set_value_no_signal(chord_offset_ms)
+
+func _apply_chord_humanize() -> void:
+    if synth == null or not synth.has_method("set_chord_humanize_ms"):
+        return
+    var active_ms := chord_offset_ms if chord_offset_enabled and _is_chord_mode() else 0.0
+    synth.set_chord_humanize_ms(active_ms)
 
 func _open_strum_settings() -> void:
     if inversion_editing:
@@ -5019,6 +5650,9 @@ func _cycle_play_effect() -> void:
 func _is_strum_mode() -> bool:
     return PLAY_EFFECTS[play_effect_index] == "STRUM"
 
+func _is_chord_mode() -> bool:
+    return PLAY_EFFECTS[play_effect_index] == "CHORD"
+
 func _is_arp_mode() -> bool:
     return PLAY_EFFECTS[play_effect_index] == "ARP"
 
@@ -5028,6 +5662,7 @@ func _is_pattern_mode() -> bool:
 func _refresh_play_button() -> void:
     if play_button != null:
         play_button.text = PLAY_EFFECTS[play_effect_index]
+    _apply_chord_humanize()
 
 func _open_sound_designer() -> void:
     if inversion_editing:

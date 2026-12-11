@@ -134,11 +134,37 @@ func _initialize() -> void:
     designer.set_designer_context("fx")
     designer._show_category("REVERB")
     _check(designer.reverb_picker != null, "reverb page exposes room, hall, and ambient types")
+    _check(designer.reverb_reflection_button != null and
+        designer.reverb_reflection_button.text == "LATE DELAY",
+        "reverb page exposes its early/late reflection toggle")
+    for reverb_key in ["reverb_decay", "reverb_pre_delay", "reverb_low_cut",
+            "reverb_high_cut", "reverb_tone", "reverb_gain"]:
+        _check(designer.parameter_controls.has(reverb_key),
+            "reverb page exposes %s" % reverb_key)
+    designer._on_parameter_changed(0.5, "reverb_decay", "reverb_decay")
+    _check((designer.parameter_controls["reverb_decay"]["label"] as Label).text.ends_with("ms"),
+        "reverb decay is displayed in milliseconds")
+    designer._on_parameter_changed(0.4, "reverb_pre_delay", "reverb_pre_delay")
+    _check((designer.parameter_controls["reverb_pre_delay"]["label"] as Label).text == "100.0 ms",
+        "reverb pre-delay is displayed in milliseconds")
+    designer._on_parameter_changed(0.8, "reverb_gain", "reverb_gain")
+    _check((designer.parameter_controls["reverb_gain"]["label"] as Label).text == "+0.0 dB",
+        "reverb output gain is displayed in decibels")
+    _check((designer.parameter_controls["reverb_low_cut"]["label"] as Label).text.ends_with("Hz") and
+        (designer.parameter_controls["reverb_high_cut"]["label"] as Label).text.ends_with("Hz"),
+        "reverb cut filters use frequency units")
+    designer._toggle_reverb_reflections()
+    _check(not bool(designer.current_patch["reverb_late"]) and
+        designer.reverb_reflection_button.text == "EARLY DELAY",
+        "reverb toggle switches the patch to early-reflection focus")
     var delay_before_fx_reset := float(designer.current_patch["delay_mix"])
     designer.current_patch["reverb_mix"] = 0.64
+    designer.current_patch["reverb_decay"] = 9300.0
     designer.current_patch["delay_mix"] = 0.37
     designer._reset_current_effect()
     _check(is_equal_approx(float(designer.current_patch["reverb_mix"]), float(harp["reverb_mix"])) and
+        is_equal_approx(float(designer.current_patch["reverb_decay"]), float(harp["reverb_decay"])) and
+        bool(designer.current_patch["reverb_late"]) == bool(harp["reverb_late"]) and
         is_equal_approx(float(designer.current_patch["delay_mix"]), 0.37) and
         not is_equal_approx(float(designer.current_patch["delay_mix"]), delay_before_fx_reset),
         "FX Reset restores only the effect page currently being edited")
@@ -331,6 +357,13 @@ func _patch(waveform: int, attack: float, decay: float, sustain: float, release:
         "reverb_type": 0,
         "reverb_size": 0.5,
         "reverb_damping": 0.5,
+        "reverb_decay": 1800.0,
+        "reverb_pre_delay": 18.0,
+        "reverb_low_cut": 80.0,
+        "reverb_high_cut": 12000.0,
+        "reverb_tone": 0.5,
+        "reverb_gain": 0.0,
+        "reverb_late": true,
         "eq_low": 0.0,
         "eq_mid": 0.0,
         "eq_high": 0.0,

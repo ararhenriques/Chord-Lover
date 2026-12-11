@@ -9,7 +9,9 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -42,6 +44,16 @@ float rms(const std::array<float, N>& samples, std::size_t first = 0, std::size_
         sum += static_cast<double>(samples[index]) * samples[index];
     }
     return static_cast<float>(std::sqrt(sum / static_cast<double>(std::max<std::size_t>(1, end - first))));
+}
+
+float rms(const std::vector<float>& samples, std::size_t first, std::size_t count) {
+    const auto end = std::min(samples.size(), first + count);
+    double sum = 0.0;
+    for (std::size_t index = first; index < end; ++index) {
+        sum += static_cast<double>(samples[index]) * samples[index];
+    }
+    return static_cast<float>(std::sqrt(
+        sum / static_cast<double>(std::max<std::size_t>(1, end - first))));
 }
 
 template <std::size_t N>
@@ -156,6 +168,9 @@ void synth_tests() {
     check_notes(expanded_c, std::array<int, 6>{60, 64, 67, 72, 76, 79},
         "chord note count repeats the stable voicing upward");
     synth.set_chord_note_count(3);
+    synth.set_chord_humanize_ms(18.0f);
+    check(std::abs(synth.chord_humanize_ms() - 18.0f) < 0.001f,
+        "chord humanize window reaches the native engine");
     const auto natural_major13 = synth.chord_for_degree(1, chord_lover::ChordColor::ChromaticMajor13);
     check(natural_major13.note_count == 6,
         "a low chord-note setting never removes required tones from an extended chord");
@@ -357,6 +372,46 @@ void sound_design_tests() {
         }), "rapid physical-model retriggers remain stable and limiter-bounded");
     }
 
+    for (const auto smooth_model : {
+             chord_lover::InstrumentModel::Generic,
+             chord_lover::InstrumentModel::PluckedString,
+             chord_lover::InstrumentModel::Flute,
+             chord_lover::InstrumentModel::Brass,
+             chord_lover::InstrumentModel::Reed,
+             chord_lover::InstrumentModel::Mallet}) {
+        auto smooth_retrigger = std::make_unique<chord_lover::SynthEngine>(48000.0);
+        auto smooth_patch = smooth_retrigger->patch();
+        smooth_patch.oscillator.instrument_model = smooth_model;
+        smooth_patch.oscillator.waveform = chord_lover::Waveform::Triangle;
+        smooth_patch.oscillator.harmonic_mix = 0.72f;
+        smooth_patch.oscillator.noise_mix = 0.18f;
+        smooth_patch.envelope.attack_seconds = 0.004f;
+        smooth_patch.envelope.decay_seconds = 0.12f;
+        smooth_patch.envelope.sustain_level = 0.82f;
+        smooth_patch.envelope.release_seconds = 0.24f;
+        smooth_patch.filter.cutoff_hz = 12000.0f;
+        smooth_patch.filter.resonance = 0.08f;
+        smooth_patch.synth_level = 0.72f;
+        smooth_retrigger->set_patch(smooth_patch);
+        check(smooth_retrigger->chord_on(1), "de-click model accepts its first chord");
+        std::array<float, 2> edge_frame{};
+        float before_retrigger = 0.0f;
+        for (std::size_t frame = 0; frame < 12000; ++frame) {
+            smooth_retrigger->render(edge_frame.data(), 1);
+            before_retrigger = edge_frame[0];
+            if (std::abs(before_retrigger) > 0.015f) {
+                break;
+            }
+        }
+        check(std::abs(before_retrigger) > 0.01f,
+            "de-click model reaches an audible level before retriggering");
+        check(smooth_retrigger->chord_off(1), "de-click model accepts immediate release");
+        check(smooth_retrigger->chord_on(1), "de-click model accepts immediate retrigger");
+        smooth_retrigger->render(edge_frame.data(), 1);
+        check(std::abs(edge_frame[0] - before_retrigger) < 0.10f,
+            "retrigger continuity tail prevents a crack-sized waveform jump");
+    }
+
     chord_lover::SynthEngine sanitized(48000.0);
     chord_lover::SynthPatch unsafe;
     unsafe.oscillator.harmonic_mix = 4.0f;
@@ -531,12 +586,83 @@ void sound_design_tests() {
         reverb.reverb_type = type;
         reverb.reverb_mix = 0.45f;
         reverb.reverb_size = 0.7f;
+        reverb.reverb_decay_ms = 2400.0f;
+        reverb.reverb_pre_delay_ms = 28.0f;
+        reverb.reverb_low_cut_hz = 95.0f;
+        reverb.reverb_high_cut_hz = 10500.0f;
+        reverb.reverb_tone = 0.62f;
+        reverb.reverb_gain_db = -1.5f;
+        reverb.reverb_late_reflections = true;
         reverberated.set_effects(reverb);
+        const auto stored = reverberated.patch().effects;
+        check(std::abs(stored.reverb_decay_ms - 2400.0f) < 0.01f &&
+                std::abs(stored.reverb_pre_delay_ms - 28.0f) < 0.01f &&
+                std::abs(stored.reverb_low_cut_hz - 95.0f) < 0.01f &&
+                std::abs(stored.reverb_high_cut_hz - 10500.0f) < 0.01f &&
+                std::abs(stored.reverb_tone - 0.62f) < 0.001f &&
+                std::abs(stored.reverb_gain_db + 1.5f) < 0.001f &&
+                stored.reverb_late_reflections,
+            "expanded reverb parameters survive patch sanitization");
         (void)reverberated.chord_on(1);
         reverberated.render(buffer.data(), frames);
         check(std::all_of(buffer.begin(), buffer.end(), [](float sample) { return std::isfinite(sample); }),
             "every reverb type remains finite");
     }
+
+    chord_lover::EffectsSettings early_reverb;
+    early_reverb.reverb_mix = 0.75f;
+    early_reverb.reverb_decay_ms = 2200.0f;
+    early_reverb.reverb_pre_delay_ms = 0.0f;
+    early_reverb.reverb_low_cut_hz = 20.0f;
+    early_reverb.reverb_high_cut_hz = 20000.0f;
+    early_reverb.reverb_late_reflections = false;
+    chord_lover::EffectsSettings late_reverb = early_reverb;
+    late_reverb.reverb_late_reflections = true;
+    auto early_engine = std::make_unique<chord_lover::SynthEngine>(48000.0);
+    auto late_engine = std::make_unique<chord_lover::SynthEngine>(48000.0);
+    early_engine->set_effects(early_reverb);
+    late_engine->set_effects(late_reverb);
+    std::array<float, frames * 2> early_output{};
+    std::array<float, frames * 2> late_output{};
+    (void)early_engine->chord_on(1);
+    (void)late_engine->chord_on(1);
+    early_engine->render(early_output.data(), frames);
+    late_engine->render(late_output.data(), frames);
+    double reflection_difference = 0.0;
+    for (std::size_t index = 0; index < early_output.size(); ++index) {
+        reflection_difference += std::abs(early_output[index] - late_output[index]);
+    }
+    check(reflection_difference > 1.0,
+        "early/late reverb toggle changes reflection emphasis");
+
+    chord_lover::EnvelopeSettings short_release;
+    short_release.attack_seconds = 0.001f;
+    short_release.decay_seconds = 0.01f;
+    short_release.sustain_level = 0.5f;
+    short_release.release_seconds = 0.01f;
+    auto short_tail = std::make_unique<chord_lover::SynthEngine>(48000.0);
+    auto long_tail = std::make_unique<chord_lover::SynthEngine>(48000.0);
+    auto short_settings = late_reverb;
+    short_settings.reverb_decay_ms = 180.0f;
+    auto long_settings = late_reverb;
+    long_settings.reverb_decay_ms = 4000.0f;
+    short_tail->set_envelope(short_release);
+    long_tail->set_envelope(short_release);
+    short_tail->set_effects(short_settings);
+    long_tail->set_effects(long_settings);
+    (void)short_tail->chord_on(1);
+    (void)long_tail->chord_on(1);
+    short_tail->render(buffer.data(), frames);
+    long_tail->render(buffer.data(), frames);
+    (void)short_tail->chord_off(1);
+    (void)long_tail->chord_off(1);
+    constexpr std::size_t tail_frames = 24000;
+    std::vector<float> short_tail_output(tail_frames * 2, 0.0f);
+    std::vector<float> long_tail_output(tail_frames * 2, 0.0f);
+    short_tail->render(short_tail_output.data(), tail_frames);
+    long_tail->render(long_tail_output.data(), tail_frames);
+    check(rms(long_tail_output, 36000, 12000) > rms(short_tail_output, 36000, 12000) * 1.5f,
+        "reverb Decay controls the audible late-tail duration");
 
     chord_lover::SynthEngine rack(48000.0);
     chord_lover::EffectsSettings rack_effects;

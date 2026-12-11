@@ -20,6 +20,7 @@ var pad_rects: Dictionary = {}
 var active_touches: Dictionary = {}
 var pressed_degrees: Dictionary = {}
 var strum_pressed_degrees: Dictionary = {}
+var playback_pressed_degrees: Dictionary = {}
 var strum_touch_positions: Dictionary = {}
 var strum_touch_fractions: Dictionary = {}
 var inversion_touch_origins: Dictionary = {}
@@ -98,6 +99,7 @@ func release_all() -> void:
     active_touches.clear()
     pressed_degrees.clear()
     strum_pressed_degrees.clear()
+    playback_pressed_degrees.clear()
     strum_touch_positions.clear()
     strum_touch_fractions.clear()
     inversion_touch_origins.clear()
@@ -107,7 +109,8 @@ func release_all() -> void:
 func _process(delta: float) -> void:
     var changed := false
     for degree in range(1, 8):
-        var target := 1.0 if pressed_degrees.has(degree) or strum_pressed_degrees.has(degree) else 0.0
+        var target := 1.0 if (pressed_degrees.has(degree) or
+            strum_pressed_degrees.has(degree) or playback_pressed_degrees.has(degree)) else 0.0
         var current := float(press_amounts.get(degree, 0.0))
         var next := move_toward(current, target, delta * 14.0)
         if not is_equal_approx(current, next):
@@ -259,6 +262,28 @@ func get_pressed_degrees() -> Array[int]:
 func get_strum_pressed_degrees() -> Array[int]:
     var result: Array[int] = []
     for degree in strum_pressed_degrees.keys():
+        result.append(int(degree))
+    result.sort()
+    return result
+
+func set_playback_degree_pressed(degree: int, pressed: bool) -> void:
+    if degree < 1 or degree > 7:
+        return
+    if pressed:
+        playback_pressed_degrees[degree] = true
+    else:
+        playback_pressed_degrees.erase(degree)
+    queue_redraw()
+
+func clear_playback_pressed_degrees() -> void:
+    if playback_pressed_degrees.is_empty():
+        return
+    playback_pressed_degrees.clear()
+    queue_redraw()
+
+func get_playback_pressed_degrees() -> Array[int]:
+    var result: Array[int] = []
+    for degree in playback_pressed_degrees.keys():
         result.append(int(degree))
     result.sort()
     return result

@@ -83,6 +83,18 @@ public:
     void set_tremolo(float depth, float rate) noexcept;
     void set_delay(float mix, float time, float feedback) noexcept;
     void set_reverb(int type, float mix, float size, float damping) noexcept;
+    void set_reverb_extended(
+        int type,
+        float mix,
+        float size,
+        float damping,
+        float decay_ms,
+        float pre_delay_ms,
+        float low_cut_hz,
+        float high_cut_hz,
+        float tone,
+        float gain_db,
+        bool late_reflections) noexcept;
     void set_compressor(float mix, float threshold_db, float ratio, float attack_seconds,
         float release_seconds, float knee_db, float makeup_db) noexcept;
     void set_compressor_release(float seconds) noexcept;
@@ -109,6 +121,8 @@ public:
     bool is_voice_leading() const noexcept;
     void set_chord_note_count(int note_count) noexcept;
     int get_chord_note_count() const noexcept;
+    void set_chord_humanize_ms(float milliseconds) noexcept;
+    float get_chord_humanize_ms() const noexcept;
     void set_max_voices(int voice_count) noexcept;
     int get_max_voices() const noexcept;
     void set_bpm(float bpm) noexcept;

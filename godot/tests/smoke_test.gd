@@ -27,7 +27,10 @@ func _initialize() -> void:
     stream.set_chorus(0.04, 0.55, 3.5)
     stream.set_tremolo(0.12, 5.0)
     stream.set_delay(0.08, 0.24, 0.18)
-    stream.set_reverb(1, 0.28, 0.72, 0.42)
+    _check(stream.has_method("set_reverb_extended"),
+        "native adapter exposes expanded reverb controls")
+    stream.set_reverb_extended(
+        1, 0.28, 0.72, 0.42, 2400.0, 32.0, 110.0, 9800.0, 0.58, -1.5, true)
     stream.set_compressor(0.65, -20.0, 4.0, 0.008, 0.18, 6.0, 2.0)
     stream.set_phaser(0.22, 0.4, 0.72, 900.0, 0.18)
     stream.set_flanger(0.16, 0.3, 0.65, 2.8, 0.24)

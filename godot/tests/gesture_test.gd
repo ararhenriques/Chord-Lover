@@ -19,6 +19,7 @@ class FakeSynth:
     var waterfall_events: Array[bool] = []
     var inversions: Array[int] = []
     var buffer_bursts := 3
+    var chord_humanize_ms := 0.0
 
     func chord_name(degree: int, _color := 0, _inversion := 0) -> String:
         return "Chord%d" % degree
@@ -73,6 +74,10 @@ class FakeSynth:
 
     func set_chord_note_count(note_count: int) -> void:
         events.append("chord_notes%d" % note_count)
+
+    func set_chord_humanize_ms(milliseconds: float) -> void:
+        chord_humanize_ms = milliseconds
+        events.append("humanize%d" % int(round(milliseconds)))
 
     func set_minor(use_minor: bool) -> void:
         events.append("minor%d" % int(use_minor))
@@ -506,7 +511,9 @@ func _test_inversion_editing() -> void:
     app.key_label = Label.new()
     app.key_overlay = Panel.new()
     app.key_overlay.visible = true
+    app.key_overlay.z_index = 20
     app.key_overlay_backdrop = ColorRect.new()
+    app.key_overlay_backdrop.z_index = 19
     app.key_family_button = app._make_small_button("")
     app.inversion_button = app._make_small_button("INVERSIONS")
     app.inversion_actions_container = HBoxContainer.new()
@@ -516,8 +523,8 @@ func _test_inversion_editing() -> void:
     app.add_child(app.chord_label)
     app.add_child(app.detail_label)
     app.add_child(app.key_label)
-    app.add_child(app.key_overlay)
     app.add_child(app.key_overlay_backdrop)
+    app.add_child(app.key_overlay)
     app.add_child(app.key_family_button)
     app.add_child(app.inversion_button)
     app.add_child(app.inversion_actions_container)
@@ -525,10 +532,16 @@ func _test_inversion_editing() -> void:
     app.performance.pad_released.connect(app._on_pad_released)
     app.performance.pad_inversion_changed.connect(app._on_pad_inversion_changed)
 
+    var original_surface_index: int = app.performance.get_index()
+    var original_surface_z: int = app.performance.z_index
     app._begin_inversion_edit()
     _check(app.inversion_editing and app.performance.inversion_mode and
         not app.inversion_button.visible and app.inversion_actions_container.visible,
         "Inversions opens an explicit confirm/cancel editing mode")
+    _check(app.performance.get_index() > app.key_overlay_backdrop.get_index() and
+        app.performance.get_index() < app.key_overlay.get_index() and
+        app.performance.z_index > app.key_overlay_backdrop.z_index,
+        "inversion editing exposes the degree keyboard above the outside-tap blocker")
     var blocked_outside_tap := InputEventMouseButton.new()
     blocked_outside_tap.button_index = MOUSE_BUTTON_LEFT
     blocked_outside_tap.pressed = true
@@ -551,6 +564,9 @@ func _test_inversion_editing() -> void:
     _check(app.degree_inversions[1] == 1 and app.performance.get_inversion(1) == 1 and
         app.degree_inversions[2] == -1 and not app.performance.inversion_mode,
         "confirm commits the per-degree inversion badge value")
+    _check(app.performance.get_index() == original_surface_index and
+        app.performance.z_index == original_surface_z,
+        "confirm restores the keyboard to its normal input layer")
 
     app._begin_inversion_edit()
     app.performance._begin_touch(72, start)
@@ -560,6 +576,9 @@ func _test_inversion_editing() -> void:
     app._cancel_inversion_edit()
     _check(app.degree_inversions[1] == 1 and app.performance.get_inversion(1) == 1,
         "cancel restores the previously confirmed inversions")
+    _check(app.performance.get_index() == original_surface_index and
+        app.performance.z_index == original_surface_z,
+        "cancel restores the keyboard to its normal input layer")
 
     app.minor = false
     app._toggle_scale_family()
@@ -602,11 +621,13 @@ func _test_settings_controls() -> void:
     for preset in app.factory_sound_presets:
         factory_names.append(str(preset["name"]))
     for expected in ["Acoustic Guitar (Fingered)", "Acoustic Guitar (Picked)", "Warm Pad",
-            "Vibraphone", "Trumpet", "Piano", "Electric Piano", "Organ", "Bassoon"]:
+            "Vibraphone", "Trumpet", "Low Brass Quartet", "High Brass Quartet",
+            "Piano", "Electric Piano", "Organ", "Bassoon"]:
         _check(factory_names.has(expected), "factory library includes %s" % expected)
     var expected_models := {
         "Harp Pluck": 9, "Acoustic Guitar (Fingered)": 1, "Acoustic Guitar (Picked)": 1,
-        "Piano": 2, "Flute": 3, "Trumpet": 4, "Bassoon": 5,
+        "Piano": 2, "Flute": 3, "Trumpet": 4, "Low Brass Quartet": 4,
+        "High Brass Quartet": 4, "Bassoon": 5,
         "Vibraphone": 6, "Electric Piano": 7, "Organ": 8,
     }
     for preset in app.factory_sound_presets:
@@ -614,6 +635,29 @@ func _test_settings_controls() -> void:
         if expected_models.has(preset_name):
             _check(int((preset["patch"] as Dictionary).get("instrument_model", 0)) == expected_models[preset_name],
                 "%s uses its dedicated native spectral model" % preset_name)
+    var picked := (app.factory_sound_presets[factory_names.find("Acoustic Guitar (Picked)")]["patch"] as Dictionary)
+    _check(float(picked["eq_low"]) >= 2.0 and float(picked["eq_high"]) <= -2.0 and
+        float(picked["synth_level"]) <= 0.8,
+        "picked guitar is warmer, fuller, and leaves transient headroom")
+    var flute := (app.factory_sound_presets[factory_names.find("Flute")]["patch"] as Dictionary)
+    _check(float(flute["noise_mix"]) >= 0.20 and float(flute["synth_level"]) <= 0.8,
+        "flute carries audible breath while retaining clean headroom")
+    var warm_pad := (app.factory_sound_presets[factory_names.find("Warm Pad")]["patch"] as Dictionary)
+    _check(int(warm_pad["waveform"]) == 2 and float(warm_pad["cutoff"]) <= 1800.0 and
+        float(warm_pad["eq_low"]) > 0.0 and float(warm_pad["eq_high"]) < 0.0,
+        "warm pad favors an airy dark triangle texture over an organ-like buzz")
+    var vibraphone := (app.factory_sound_presets[factory_names.find("Vibraphone")]["patch"] as Dictionary)
+    _check(float(vibraphone["eq_mid"]) > 1.0 and float(vibraphone["eq_high"]) < 0.0,
+        "vibraphone emphasizes its wooden mallet body without excess metallic top end")
+    for brass_name in ["Trumpet", "Low Brass Quartet", "High Brass Quartet"]:
+        var brass := (app.factory_sound_presets[factory_names.find(brass_name)]["patch"] as Dictionary)
+        _check(float(brass["harmonic_mix"]) >= 0.75 and float(brass["attack"]) <= 0.02 and
+            float(brass["reverb_mix"]) <= 0.03 and float(brass["eq_mid"]) >= 2.0,
+            "%s is dry, punchy, and lip-reed forward" % brass_name)
+    var bassoon := (app.factory_sound_presets[factory_names.find("Bassoon")]["patch"] as Dictionary)
+    _check(float(bassoon["attack"]) <= 0.02 and float(bassoon["noise_mix"]) <= 0.03 and
+        float(bassoon["stereo_width"]) <= 0.7 and float(bassoon["eq_mid"]) >= 2.0,
+        "bassoon is dry, focused, clean, woody, and nasal")
 
     app.single_chord = true
     app._refresh_single_chord_button()
@@ -789,6 +833,22 @@ func _test_settings_controls() -> void:
         "Chord Settings slider changes the minimum number of chord voices")
     _check(fake.events.has("chord_notes10"),
         "Chord Settings note count reaches the native synth adapter")
+    app.chord_offset_button = app._make_pill("")
+    app.chord_offset_button.toggle_mode = true
+    app.chord_offset_slider = HSlider.new()
+    app.chord_offset_value_label = Label.new()
+    for control in [app.chord_offset_button, app.chord_offset_slider, app.chord_offset_value_label]:
+        app.add_child(control)
+    app.play_effect_index = app.PLAY_EFFECTS.find("CHORD")
+    app.chord_offset_ms = 23.0
+    app._toggle_chord_offset()
+    _check(app.chord_offset_enabled and fake.chord_humanize_ms == 23.0 and
+        app.chord_offset_button.button_pressed and app.chord_offset_value_label.text == "23 MS MAX",
+        "Chord Offset enables the selected sample-accurate humanize window")
+    app.play_effect_index = app.PLAY_EFFECTS.find("STRUM")
+    app._refresh_play_button()
+    _check(fake.chord_humanize_ms == 0.0,
+        "Chord Offset is confined to Chord mode and never alters Strum, Arp, or Pattern timing")
     app.strum_note_value_label = Label.new()
     app.add_child(app.strum_note_value_label)
     app._on_strum_note_count_changed(12.0)
@@ -859,6 +919,8 @@ func _test_keyboard_layout_round_trip() -> void:
 
     app.keyboard_layout = "radial"
     app._replace_performance_surface()
+    var radial_size: Vector2 = app.performance.size
+    var radial_bottom_right: Vector2 = app.performance.position + app.performance.size
     _check(app.performance.get_script() == RadialPerformanceSurfaceScript,
         "keyboard layout can switch from Standard back to Radial")
     _check(app.performance.size.x > compact_standard_size.x and
@@ -872,6 +934,9 @@ func _test_keyboard_layout_round_trip() -> void:
         "keyboard layout can switch from Radial to Lover")
     _check(app.performance.get_index() < app.settings_screen.get_index(),
         "Lover remains behind the Settings overlay")
+    _check(app.performance.size.is_equal_approx(radial_size * 1.10) and
+        (app.performance.position + app.performance.size).is_equal_approx(radial_bottom_right),
+        "Lover scales up ten percent around its off-screen playing-corner pivot")
     app.keyboard_layout = "halo"
     app._replace_performance_surface()
     _check(app.performance.get_script() == HaloPerformanceSurfaceScript,

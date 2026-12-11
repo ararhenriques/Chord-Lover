@@ -126,6 +126,12 @@ SynthPatch sanitize_patch(SynthPatch patch) noexcept {
         std::clamp(static_cast<int>(patch.effects.reverb_type), 0, 2));
     patch.effects.reverb_size = std::clamp(patch.effects.reverb_size, 0.0f, 1.0f);
     patch.effects.reverb_damping = std::clamp(patch.effects.reverb_damping, 0.0f, 1.0f);
+    patch.effects.reverb_decay_ms = std::clamp(patch.effects.reverb_decay_ms, 120.0f, 12000.0f);
+    patch.effects.reverb_pre_delay_ms = std::clamp(patch.effects.reverb_pre_delay_ms, 0.0f, 250.0f);
+    patch.effects.reverb_low_cut_hz = std::clamp(patch.effects.reverb_low_cut_hz, 20.0f, 1200.0f);
+    patch.effects.reverb_high_cut_hz = std::clamp(patch.effects.reverb_high_cut_hz, 1200.0f, 20000.0f);
+    patch.effects.reverb_tone = std::clamp(patch.effects.reverb_tone, 0.0f, 1.0f);
+    patch.effects.reverb_gain_db = std::clamp(patch.effects.reverb_gain_db, -24.0f, 6.0f);
     patch.synth_level = std::clamp(patch.synth_level, 0.0f, 1.5f);
     for (auto& layer : patch.sample_layers) {
         layer.root_note = static_cast<std::uint8_t>(std::clamp<int>(layer.root_note, 0, 127));
@@ -149,15 +155,22 @@ struct SynthEngine::EffectsState {
     static constexpr std::size_t chorus_capacity = 8192;
     static constexpr std::size_t delay_capacity = 131072;
     static constexpr std::size_t reverb_capacity = 8192;
+    static constexpr std::size_t reverb_pre_delay_capacity = 65536;
     static constexpr std::size_t flanger_capacity = 4096;
 
     std::array<float, chorus_capacity> chorus{};
     std::array<float, delay_capacity> delay_left{};
     std::array<float, delay_capacity> delay_right{};
     std::array<std::array<float, reverb_capacity>, 4> reverb{};
+    std::array<float, reverb_pre_delay_capacity> reverb_pre_delay{};
     std::array<float, flanger_capacity> flanger{};
     std::array<std::size_t, 4> reverb_index{};
     std::array<float, 4> reverb_damped{};
+    std::size_t reverb_pre_delay_index = 0;
+    float reverb_low_cut_state = 0.0f;
+    float reverb_high_cut_state = 0.0f;
+    float reverb_tone_low_left = 0.0f;
+    float reverb_tone_low_right = 0.0f;
     std::size_t chorus_index = 0;
     std::size_t delay_index = 0;
     std::size_t flanger_index = 0;
@@ -443,6 +456,16 @@ std::size_t SynthEngine::chord_note_count() const noexcept {
     return requested_chord_note_count_.load(std::memory_order_relaxed);
 }
 
+void SynthEngine::set_chord_humanize_ms(float milliseconds) noexcept {
+    requested_chord_humanize_ms_.store(
+        std::clamp(milliseconds, 0.0f, 50.0f),
+        std::memory_order_relaxed);
+}
+
+float SynthEngine::chord_humanize_ms() const noexcept {
+    return requested_chord_humanize_ms_.load(std::memory_order_relaxed);
+}
+
 void SynthEngine::set_max_voice_count(std::size_t voice_count) noexcept {
     const auto safe_count = std::clamp<std::size_t>(voice_count, 1, max_voices);
     Event event;
@@ -623,11 +646,42 @@ bool SynthEngine::chord_on(std::uint8_t degree, ChordColor color, float velocity
     pad.note_active.fill(false);
 
     const float safe_velocity = std::clamp(velocity, 0.0f, 1.0f);
+    std::array<std::uint32_t, Chord::max_notes> note_delays{};
+    const float humanize_ms = chord_humanize_ms();
+    if (humanize_ms > 0.0f && pad.chord.note_count > 1) {
+        // Randomize who enters first on every press, then distribute the
+        // remaining musicians across the selected window. One voice always
+        // starts immediately, preserving the tactile response of the pad.
+        std::array<std::size_t, Chord::max_notes> entrance_order{};
+        for (std::size_t index = 0; index < pad.chord.note_count; ++index) {
+            entrance_order[index] = index;
+        }
+        const auto next_random = [&]() noexcept {
+            chord_humanize_random_state_ ^= chord_humanize_random_state_ << 13u;
+            chord_humanize_random_state_ ^= chord_humanize_random_state_ >> 17u;
+            chord_humanize_random_state_ ^= chord_humanize_random_state_ << 5u;
+            return chord_humanize_random_state_;
+        };
+        for (std::size_t remaining = pad.chord.note_count; remaining > 1; --remaining) {
+            const auto swap_index = static_cast<std::size_t>(next_random()) % remaining;
+            std::swap(entrance_order[remaining - 1], entrance_order[swap_index]);
+        }
+        const float maximum_samples = humanize_ms * 0.001f * static_cast<float>(sample_rate_);
+        const float spacing = maximum_samples / static_cast<float>(pad.chord.note_count - 1);
+        for (std::size_t rank = 1; rank < pad.chord.note_count; ++rank) {
+            const float random_unit = static_cast<float>(next_random() & 0x00FFFFFFu) / 16777215.0f;
+            const float jitter = (random_unit - 0.5f) * spacing * 0.55f;
+            const float delayed = std::clamp((spacing * static_cast<float>(rank)) + jitter,
+                1.0f, maximum_samples);
+            note_delays[entrance_order[rank]] = static_cast<std::uint32_t>(std::lround(delayed));
+        }
+    }
     for (std::size_t i = 0; i < pad.chord.note_count; ++i) {
         Event event;
         event.type = EventType::NoteOn;
         event.note = pad.chord.midi_notes[i];
         event.value = safe_velocity;
+        event.delay_samples = note_delays[i];
         if (!enqueue(event)) {
             return false;
         }
@@ -884,8 +938,9 @@ void SynthEngine::render(float* output, std::size_t frame_count) noexcept {
         std::size_t active_voice_count = 0;
         for (auto& voice : voices_) {
             if (voice.stage != EnvelopeStage::Idle) {
+                const bool audible_now = voice.start_delay_samples == 0;
                 mono += render_voice(voice);
-                ++active_voice_count;
+                active_voice_count += audible_now ? 1u : 0u;
             }
         }
 
@@ -1007,10 +1062,10 @@ void SynthEngine::consume_events() noexcept {
     while (events_->pop(event)) {
         switch (event.type) {
         case EventType::NoteOn:
-            start_note(event.note, event.value);
+            start_note(event.note, event.value, event.delay_samples);
             break;
         case EventType::RetriggerNote:
-            retrigger_note(event.note, event.value);
+            retrigger_note(event.note, event.value, event.delay_samples);
             break;
         case EventType::LegatoNoteOn:
             start_note_legato(event.note, event.value);
@@ -1034,6 +1089,7 @@ void SynthEngine::consume_events() noexcept {
             for (auto& voice : voices_) {
                 if (voice.stage != EnvelopeStage::Idle) {
                     voice.hold_count = 0;
+                    voice.start_delay_samples = 0;
                     voice.release_step = voice.envelope_level /
                         static_cast<float>(std::max(1.0, patch_.envelope.release_seconds * sample_rate_));
                     voice.filter_release_step = voice.filter_envelope_level /
@@ -1079,7 +1135,7 @@ void SynthEngine::consume_events() noexcept {
     }
 }
 
-void SynthEngine::start_note(std::uint8_t note, float velocity) noexcept {
+void SynthEngine::start_note(std::uint8_t note, float velocity, std::uint32_t delay_samples) noexcept {
     for (auto& voice : voices_) {
         if (voice.note == note && voice.stage != EnvelopeStage::Idle) {
             if (voice.stage == EnvelopeStage::Release) {
@@ -1090,7 +1146,7 @@ void SynthEngine::start_note(std::uint8_t note, float velocity) noexcept {
                 // through the full retrigger path to re-excite physical strings,
                 // reset mallet/hammer age, restart envelopes, and reset phase.
                 voice.hold_count = 1;
-                retrigger_note(note, velocity);
+                retrigger_note(note, velocity, delay_samples);
                 return;
             }
             voice.hold_count = static_cast<std::uint8_t>(std::min<int>(voice.hold_count + 1, 255));
@@ -1100,6 +1156,7 @@ void SynthEngine::start_note(std::uint8_t note, float velocity) noexcept {
     }
 
     auto& voice = voice_for_note(note);
+    begin_retrigger_tail(voice);
     voice.note = note;
     voice.velocity = velocity;
     voice.phase = patch_.oscillator.phase_reset
@@ -1128,17 +1185,19 @@ void SynthEngine::start_note(std::uint8_t note, float velocity) noexcept {
     voice.hold_count = 1;
     voice.age = ++voice_age_;
     voice.samples_since_start = 0;
+    voice.start_delay_samples = delay_samples;
     voice.stage = EnvelopeStage::Attack;
     voice.filter_stage = EnvelopeStage::Attack;
     initialize_plucked_string(voice, false);
     initialize_sample_playback(voice);
 }
 
-void SynthEngine::retrigger_note(std::uint8_t note, float velocity) noexcept {
+void SynthEngine::retrigger_note(std::uint8_t note, float velocity, std::uint32_t delay_samples) noexcept {
     for (auto& voice : voices_) {
         if (voice.note != note || voice.stage == EnvelopeStage::Idle) {
             continue;
         }
+        begin_retrigger_tail(voice);
         voice.velocity = std::clamp(velocity, 0.0f, 1.0f);
         if (patch_.oscillator.phase_reset) {
             voice.phase = 0.0;
@@ -1159,13 +1218,14 @@ void SynthEngine::retrigger_note(std::uint8_t note, float velocity) noexcept {
         voice.morph_gain_step = 0.0f;
         voice.age = ++voice_age_;
         voice.samples_since_start = 0;
+        voice.start_delay_samples = delay_samples;
         voice.stage = EnvelopeStage::Attack;
         voice.filter_stage = EnvelopeStage::Attack;
         initialize_plucked_string(voice, false);
         initialize_sample_playback(voice);
         return;
     }
-    start_note(note, velocity);
+    start_note(note, velocity, delay_samples);
 }
 
 void SynthEngine::start_note_legato(std::uint8_t note, float velocity) noexcept {
@@ -1192,6 +1252,7 @@ void SynthEngine::start_note_legato(std::uint8_t note, float velocity) noexcept 
     }
 
     auto& voice = voice_for_note(note);
+    begin_retrigger_tail(voice);
     voice.note = note;
     voice.velocity = velocity;
     voice.phase = reference_phase;
@@ -1221,6 +1282,7 @@ void SynthEngine::start_note_legato(std::uint8_t note, float velocity) noexcept 
     // A legato color change must not create a fresh pick, hammer, or breath
     // transient. Start the new spectral voice inside its settled portion.
     voice.samples_since_start = static_cast<std::uint64_t>(sample_rate_ * 0.25);
+    voice.start_delay_samples = 0;
     voice.stage = voice.envelope_level > patch_.envelope.sustain_level
         ? EnvelopeStage::Decay
         : EnvelopeStage::Sustain;
@@ -1240,6 +1302,7 @@ void SynthEngine::initialize_plucked_string(Voice& voice, bool settled) noexcept
     voice.body_mode_3_y1 = 0.0f;
     voice.body_mode_3_y2 = 0.0f;
     voice.model_noise_smooth = 0.0f;
+    voice.model_noise_slow = 0.0f;
 
     if (patch_.oscillator.instrument_model != InstrumentModel::PluckedString &&
         patch_.oscillator.instrument_model != InstrumentModel::Harp) {
@@ -1323,6 +1386,7 @@ void SynthEngine::morph_note(std::uint8_t source_note, std::uint8_t target_note,
     source->note = target_note;
     source->velocity = std::max(source->velocity, velocity);
     source->target_frequency = midi_note_frequency(target_note);
+    source->start_delay_samples = 0;
     source->glide_samples_remaining = static_cast<std::uint32_t>(
         std::max(1.0, sample_rate_ * patch_.oscillator.glide_seconds));
     source->frequency_step = (source->target_frequency - source->base_frequency) /
@@ -1338,6 +1402,7 @@ void SynthEngine::release_note(std::uint8_t note) noexcept {
                 continue;
             }
             voice.hold_count = 0;
+            voice.start_delay_samples = 0;
             voice.release_step = voice.envelope_level /
                 static_cast<float>(std::max(1.0, patch_.envelope.release_seconds * sample_rate_));
             voice.filter_release_step = voice.filter_envelope_level /
@@ -1354,6 +1419,7 @@ void SynthEngine::damp_strum_note(std::uint8_t note) noexcept {
             continue;
         }
         voice.hold_count = 0;
+        voice.start_delay_samples = 0;
         // Preserve an audible tail, but immediately place it behind the newly
         // plucked string and cap very long synth releases for harp-like motion.
         voice.velocity *= 0.68f;
@@ -1374,6 +1440,7 @@ void SynthEngine::damp_waterfall_note(std::uint8_t note) noexcept {
             continue;
         }
         voice.hold_count = 0;
+        voice.start_delay_samples = 0;
         voice.velocity *= 0.82f;
         const auto release_seconds = std::clamp(patch_.envelope.release_seconds * 1.8f, 0.8f, 4.5f);
         voice.release_step = voice.envelope_level /
@@ -1535,10 +1602,43 @@ SynthEngine::Voice& SynthEngine::voice_for_note(std::uint8_t note) noexcept {
     });
 }
 
+void SynthEngine::begin_retrigger_tail(Voice& voice) noexcept {
+    // A repeated note used to reset its phase, filter, and envelope to zero in
+    // one sample. Preserve the last rendered value for four milliseconds while
+    // the fresh attack rises, avoiding a crack without blurring the transient.
+    if (std::abs(voice.last_output) <= 0.00001f) {
+        voice.retrigger_tail = 0.0f;
+        voice.retrigger_tail_samples = 0;
+        return;
+    }
+    voice.retrigger_tail = voice.last_output;
+    voice.retrigger_tail_total = static_cast<std::uint32_t>(
+        std::max(1.0, sample_rate_ * 0.004));
+    voice.retrigger_tail_samples = voice.retrigger_tail_total;
+}
+
+float SynthEngine::apply_retrigger_tail(Voice& voice, float output) noexcept {
+    if (voice.retrigger_tail_samples > 0) {
+        const float tail_gain = static_cast<float>(voice.retrigger_tail_samples) /
+            static_cast<float>(voice.retrigger_tail_total);
+        output += voice.retrigger_tail * tail_gain;
+        --voice.retrigger_tail_samples;
+        if (voice.retrigger_tail_samples == 0) {
+            voice.retrigger_tail = 0.0f;
+        }
+    }
+    voice.last_output = output;
+    return output;
+}
+
 float SynthEngine::render_voice(Voice& voice) noexcept {
+    if (voice.start_delay_samples > 0) {
+        --voice.start_delay_samples;
+        return apply_retrigger_tail(voice, 0.0f);
+    }
     const float envelope = next_envelope(voice);
     if (voice.stage == EnvelopeStage::Idle) {
-        return 0.0f;
+        return apply_retrigger_tail(voice, 0.0f);
     }
     const float filter_envelope = next_filter_envelope(voice);
 
@@ -1599,8 +1699,14 @@ float SynthEngine::render_voice(Voice& voice) noexcept {
         }
         return amplitude * static_cast<float>(std::sin(phase * 2.0f * static_cast<float>(pi) * ratio));
     };
-    voice.model_noise_smooth += (noise - voice.model_noise_smooth) * 0.075f;
-    const float breath_noise = noise - voice.model_noise_smooth;
+    // Two low-pass states form a smooth turbulence band. Earlier models used
+    // raw/high-passed white noise, whose isolated full-scale samples could be
+    // heard as crackle rather than breath, pick or mallet texture.
+    voice.model_noise_smooth += (noise - voice.model_noise_smooth) * 0.35f;
+    voice.model_noise_slow += (voice.model_noise_smooth - voice.model_noise_slow) * 0.035f;
+    const float breath_noise = (voice.model_noise_smooth - voice.model_noise_slow) * 1.35f;
+    const float soft_excitation_noise =
+        (voice.model_noise_smooth * 0.72f) + (voice.model_noise_slow * 0.28f);
     const auto body_mode = [&](float input, float frequency, float radius, float& y1, float& y2) {
         const float coefficient = 2.0f * radius * static_cast<float>(
             std::cos((2.0 * pi * static_cast<double>(frequency)) / sample_rate_));
@@ -1661,14 +1767,14 @@ float SynthEngine::render_voice(Voice& voice) noexcept {
         const float body_3 = body_mode(
             string_sample, is_harp ? 520.0f : 330.0f, is_harp ? 0.9880f : 0.9905f,
             voice.body_mode_3_y1, voice.body_mode_3_y2);
-        const float pick_transient = noise * std::exp(-age_seconds * 115.0f) *
-            (is_harp ? 0.025f : (0.018f + (0.065f * brightness)));
+        const float pick_transient = soft_excitation_noise * std::exp(-age_seconds * 92.0f) *
+            (is_harp ? 0.035f : (0.030f + (0.060f * brightness)));
         sample = is_harp
             ? ((0.82f * string_sample) + (0.13f * body_1) + (0.11f * body_2) +
                 (0.09f * body_3) + pick_transient)
-            : ((0.76f * string_sample) + (0.20f * body_1) + (0.14f * body_2) +
-                (0.08f * body_3) + pick_transient);
-        sample *= is_harp ? 0.86f : 0.82f;
+            : ((0.64f * string_sample) + (0.29f * body_1) + (0.21f * body_2) +
+                (0.10f * body_3) + pick_transient);
+        sample *= is_harp ? 0.86f : 0.76f;
         break;
     }
     case InstrumentModel::HammeredString: {
@@ -1704,49 +1810,78 @@ float SynthEngine::render_voice(Voice& voice) noexcept {
         // A flute is an air-jet oscillator coupled to an open bore. The low
         // register is fundamental-heavy; higher harmonics bloom with the jet,
         // and filtered turbulence remains audible around the tone.
-        const float jet_rise = 1.0f - std::exp(-age_seconds * 24.0f);
-        const float jet_warp = 0.018f * (0.35f + brightness) * static_cast<float>(
+        const float jet_rise = 1.0f - std::exp(-age_seconds * 21.0f);
+        const float jet_warp = 0.007f * (0.35f + brightness) * static_cast<float>(
             std::sin(phase * 4.0f * static_cast<float>(pi)));
-        const float warped_fundamental = 0.82f * static_cast<float>(
+        const float warped_fundamental = 0.76f * static_cast<float>(
             std::sin((phase + jet_warp) * 2.0f * static_cast<float>(pi)));
+        const float air_level = 0.030f + (0.18f * patch_.oscillator.noise_mix);
+        const float sustained_air = breath_noise * air_level *
+            (0.74f + (0.26f * std::abs(static_cast<float>(std::sin(phase * 2.0f * pi)))));
+        const float attack_air = breath_noise * std::exp(-age_seconds * 16.0f) *
+            (0.045f + (0.16f * patch_.oscillator.noise_mix));
         sample = warped_fundamental +
-            partial(2.0f, jet_rise * (0.075f + (0.12f * brightness))) +
-            partial(3.0f, jet_rise * (0.020f + (0.045f * brightness))) +
-            partial(4.0f, jet_rise * 0.018f * brightness) +
-            breath_noise * (0.010f + (0.12f * patch_.oscillator.noise_mix));
-        sample *= 0.94f;
+            partial(2.0f, jet_rise * (0.055f + (0.085f * brightness))) +
+            partial(3.0f, jet_rise * (0.014f + (0.030f * brightness))) +
+            partial(4.0f, jet_rise * 0.010f * brightness) + sustained_air + attack_air;
+        sample *= 0.90f;
         break;
     }
     case InstrumentModel::Brass: {
         // Lip-reed oscillation begins round and becomes progressively richer as
         // pressure builds. Soft saturation approximates the nonlinear lip valve;
         // the harmonic series represents the bore and flared-bell resonances.
-        const float pressure = 1.0f - std::exp(-age_seconds * 18.0f);
-        const float edge = pressure * (0.32f + (0.68f * brightness));
-        const float lip = partial(1.0f, 0.55f) + partial(2.0f, 0.24f * edge) +
-            partial(3.0f, 0.16f * edge) + partial(4.0f, 0.105f * edge) +
-            partial(5.0f, 0.070f * edge) + partial(6.0f, 0.048f * edge) +
-            partial(8.0f, 0.028f * edge);
-        sample = std::tanh(lip * (1.08f + (0.42f * voice.velocity))) * 0.82f +
-            breath_noise * (0.006f + (0.035f * patch_.oscillator.noise_mix));
+        const float pressure = 0.20f + (0.80f * (1.0f - std::exp(-age_seconds * 30.0f)));
+        const float edge = pressure * (0.42f + (0.78f * brightness));
+        float lip_buzz = partial(1.0f, 0.50f);
+        for (int harmonic = 2; harmonic <= 14; ++harmonic) {
+            const float frequency = fundamental_hz * static_cast<float>(harmonic);
+            const float mouthpiece = 1.0f /
+                (1.0f + std::pow((frequency - 950.0f) / 780.0f, 2.0f));
+            const float bell = 1.0f /
+                (1.0f + std::pow((frequency - 2450.0f) / 1700.0f, 2.0f));
+            const float rolloff = 1.0f / std::pow(static_cast<float>(harmonic), 0.82f);
+            const float formant = 0.56f + (0.72f * mouthpiece) + (0.58f * bell);
+            lip_buzz += partial(static_cast<float>(harmonic),
+                0.34f * edge * rolloff * formant);
+        }
+        const float lip_valve = std::tanh(
+            lip_buzz * (1.42f + (0.52f * voice.velocity) + (0.38f * brightness)));
+        const float mouthpiece_attack = soft_excitation_noise *
+            std::exp(-age_seconds * 48.0f) * (0.025f + (0.035f * voice.velocity));
+        sample = (lip_valve * 0.78f) + mouthpiece_attack +
+            (breath_noise * (0.004f + (0.022f * patch_.oscillator.noise_mix)));
         break;
     }
     case InstrumentModel::Reed: {
         // Bassoon uses a double reed and conical bore, so both odd and even
         // harmonics are present. Broad bore/formant peaks around the low-mid and
         // nasal registers keep it woody instead of resembling a filtered saw.
-        const float reed_rise = 1.0f - std::exp(-age_seconds * 30.0f);
+        const float reed_rise = 1.0f - std::exp(-age_seconds * 52.0f);
         float reed_tone = 0.0f;
-        for (int harmonic = 1; harmonic <= 9; ++harmonic) {
+        for (int harmonic = 1; harmonic <= 11; ++harmonic) {
             const float frequency = fundamental_hz * static_cast<float>(harmonic);
-            const float low_formant = 1.0f / (1.0f + std::pow((frequency - 520.0f) / 420.0f, 2.0f));
-            const float nasal_formant = 1.0f / (1.0f + std::pow((frequency - 1450.0f) / 720.0f, 2.0f));
-            const float rolloff = 1.0f / std::pow(static_cast<float>(harmonic), 1.12f);
-            const float formant_gain = 0.38f + (0.72f * low_formant) + (0.42f * nasal_formant);
-            reed_tone += partial(static_cast<float>(harmonic), rolloff * formant_gain * 0.38f);
+            const float wood_formant = 1.0f / (1.0f + std::pow((frequency - 480.0f) / 330.0f, 2.0f));
+            const float nasal_formant = 1.0f / (1.0f + std::pow((frequency - 1180.0f) / 460.0f, 2.0f));
+            const float reed_formant = 1.0f / (1.0f + std::pow((frequency - 2050.0f) / 760.0f, 2.0f));
+            const float rolloff = 1.0f / std::pow(static_cast<float>(harmonic), 1.02f);
+            const float even_reed_gain = harmonic % 2 == 0 ? 1.12f : 0.94f;
+            const float formant_gain = 0.30f + (0.78f * wood_formant) +
+                (0.82f * nasal_formant) + (0.34f * reed_formant);
+            reed_tone += partial(static_cast<float>(harmonic),
+                rolloff * formant_gain * even_reed_gain * 0.34f);
         }
-        sample = std::tanh(reed_tone * (1.12f + (0.35f * brightness))) * 0.72f * reed_rise +
-            breath_noise * (0.008f + (0.075f * patch_.oscillator.noise_mix));
+        const float reed_source = std::tanh(reed_tone * (1.25f + (0.42f * brightness)));
+        const float wood_1 = body_mode(
+            reed_source, 285.0f, 0.982f, voice.body_mode_1_y1, voice.body_mode_1_y2);
+        const float wood_2 = body_mode(
+            reed_source, 540.0f, 0.976f, voice.body_mode_2_y1, voice.body_mode_2_y2);
+        const float nasal_body = body_mode(
+            reed_source, 1180.0f, 0.968f, voice.body_mode_3_y1, voice.body_mode_3_y2);
+        const float reed_attack = soft_excitation_noise * std::exp(-age_seconds * 58.0f) * 0.045f;
+        sample = ((reed_source * 0.55f) + (wood_1 * 0.18f) + (wood_2 * 0.13f) +
+            (nasal_body * 0.08f)) * reed_rise + reed_attack +
+            (breath_noise * (0.004f + (0.035f * patch_.oscillator.noise_mix)));
         break;
     }
     case InstrumentModel::Mallet: {
@@ -1755,13 +1890,17 @@ float SynthEngine::render_voice(Voice& voice) noexcept {
         // a very slightly detuned fundamental and the motorized disks are handled
         // by the preset's tremolo stage.
         const float fundamental_decay = std::exp(-age_seconds * 0.16f);
-        const float strike = breath_noise * std::exp(-age_seconds * 92.0f);
-        sample = partial(1.0f, 0.58f * fundamental_decay) +
+        const float strike = soft_excitation_noise * std::exp(-age_seconds * 74.0f);
+        const float bar = partial(1.0f, 0.56f * fundamental_decay) +
             partial(0.9975f, 0.13f * fundamental_decay) +
-            partial(4.0f, (0.16f + (0.10f * brightness)) * std::exp(-age_seconds * 0.52f)) +
-            partial(10.0f, 0.085f * brightness * std::exp(-age_seconds * 1.65f)) +
-            partial(16.0f, 0.038f * brightness * std::exp(-age_seconds * 2.8f)) +
-            strike * 0.045f;
+            partial(4.0f, (0.12f + (0.075f * brightness)) * std::exp(-age_seconds * 0.58f)) +
+            partial(10.0f, 0.060f * brightness * std::exp(-age_seconds * 1.75f)) +
+            partial(16.0f, 0.024f * brightness * std::exp(-age_seconds * 3.0f));
+        const float wood_1 = body_mode(
+            strike, 220.0f, 0.976f, voice.body_mode_1_y1, voice.body_mode_1_y2);
+        const float wood_2 = body_mode(
+            strike, 460.0f, 0.968f, voice.body_mode_2_y1, voice.body_mode_2_y2);
+        sample = bar + (strike * 0.11f) + (wood_1 * 0.10f) + (wood_2 * 0.07f);
         break;
     }
     case InstrumentModel::ElectricPiano: {
@@ -1827,7 +1966,8 @@ float SynthEngine::render_voice(Voice& voice) noexcept {
     // (pick, hammer, breath, reed, or key contact). Continuous noise belongs to
     // the intentionally generic oscillator alone.
     if (patch_.oscillator.instrument_model == InstrumentModel::Generic) {
-        sample = (sample * (1.0f - patch_.oscillator.noise_mix)) + (noise * patch_.oscillator.noise_mix);
+        sample = (sample * (1.0f - patch_.oscillator.noise_mix)) +
+            (breath_noise * 1.65f * patch_.oscillator.noise_mix);
     }
     sample = (sample * patch_.synth_level) + render_sample_layers(voice);
 
@@ -1857,7 +1997,9 @@ float SynthEngine::render_voice(Voice& voice) noexcept {
 
     const float envelope_octaves = patch_.filter.envelope_amount * 4.0f * (filter_envelope - 1.0f);
     const float cutoff = patch_.filter.cutoff_hz * std::pow(2.0f, envelope_octaves + filter_octaves);
-    return process_voice_filter(voice, sample, cutoff) * envelope * amplitude_gain * voice.velocity * voice.morph_gain;
+    const float rendered = process_voice_filter(voice, sample, cutoff) * envelope *
+        amplitude_gain * voice.velocity * voice.morph_gain;
+    return apply_retrigger_tail(voice, rendered);
 }
 
 float SynthEngine::next_envelope(Voice& voice) noexcept {
@@ -2166,29 +2308,67 @@ void SynthEngine::process_effects(float input, float& left, float& right) noexce
     right = right + ((delayed_right - right) * patch_.effects.delay_mix);
 
     constexpr std::array<int, 4> base_comb_lengths{1557, 1617, 1491, 1422};
-    const float reverb_input = (left + right) * 0.5f;
+    const float dry_reverb_input = (left + right) * 0.5f;
+    state.reverb_pre_delay[state.reverb_pre_delay_index] = dry_reverb_input;
+    const float pre_delay_samples = std::clamp(
+        patch_.effects.reverb_pre_delay_ms * static_cast<float>(sample_rate_) * 0.001f,
+        0.0f,
+        static_cast<float>(EffectsState::reverb_pre_delay_capacity - 2));
+    const auto read_reverb_delay = [&](float extra_delay_seconds) {
+        const float total_delay = std::clamp(
+            pre_delay_samples + (extra_delay_seconds * static_cast<float>(sample_rate_)),
+            0.0f,
+            static_cast<float>(EffectsState::reverb_pre_delay_capacity - 2));
+        return read_fractional(
+            state.reverb_pre_delay, state.reverb_pre_delay_index, total_delay);
+    };
+    const float pre_delayed = read_reverb_delay(0.0f);
+
+    // Band-limit only the wet path. Low Cut removes rumble with a one-pole
+    // high-pass; Hi Cut softens the input before it can circulate in feedback.
+    const float high_cut_coefficient = std::exp(
+        -2.0f * static_cast<float>(pi) * patch_.effects.reverb_high_cut_hz /
+        static_cast<float>(sample_rate_));
+    state.reverb_high_cut_state =
+        ((1.0f - high_cut_coefficient) * pre_delayed) +
+        (high_cut_coefficient * state.reverb_high_cut_state);
+    const float low_cut_coefficient = std::exp(
+        -2.0f * static_cast<float>(pi) * patch_.effects.reverb_low_cut_hz /
+        static_cast<float>(sample_rate_));
+    state.reverb_low_cut_state =
+        ((1.0f - low_cut_coefficient) * state.reverb_high_cut_state) +
+        (low_cut_coefficient * state.reverb_low_cut_state);
+    const float reverb_input = state.reverb_high_cut_state - state.reverb_low_cut_state;
+
+    // Uneven taps avoid a metallic repeated echo and provide a distinct early
+    // reflection field before the diffuse late tail develops.
+    const float early_left =
+        (read_reverb_delay(0.007f) * 0.52f) +
+        (read_reverb_delay(0.019f) * 0.31f) -
+        (read_reverb_delay(0.037f) * 0.17f);
+    const float early_right =
+        (read_reverb_delay(0.011f) * 0.48f) -
+        (read_reverb_delay(0.023f) * 0.29f) +
+        (read_reverb_delay(0.043f) * 0.19f);
+    state.reverb_pre_delay_index =
+        (state.reverb_pre_delay_index + 1) % EffectsState::reverb_pre_delay_capacity;
+
     float type_scale = 0.72f;
-    float feedback_base = 0.58f;
-    float feedback_range = 0.22f;
     float wet_gain = 0.48f;
     switch (patch_.effects.reverb_type) {
     case ReverbType::Room:
         break;
     case ReverbType::Hall:
         type_scale = 1.08f;
-        feedback_base = 0.70f;
-        feedback_range = 0.20f;
         wet_gain = 0.44f;
         break;
     case ReverbType::Ambient:
         type_scale = 1.42f;
-        feedback_base = 0.82f;
-        feedback_range = 0.13f;
         wet_gain = 0.39f;
         break;
     }
     const float size_scale = type_scale * (0.82f + (patch_.effects.reverb_size * 0.36f));
-    const float feedback = feedback_base + (patch_.effects.reverb_size * feedback_range);
+    const float decay_seconds = patch_.effects.reverb_decay_ms * 0.001f;
     std::array<float, 4> comb_output{};
     for (std::size_t comb = 0; comb < base_comb_lengths.size(); ++comb) {
         const auto length = static_cast<std::size_t>(std::clamp(
@@ -2201,13 +2381,50 @@ void SynthEngine::process_effects(float input, float& left, float& right) noexce
         const float delayed = state.reverb[comb][state.reverb_index[comb]];
         state.reverb_damped[comb] = (delayed * (1.0f - patch_.effects.reverb_damping)) +
             (state.reverb_damped[comb] * patch_.effects.reverb_damping);
+        // RT60: feedback reaches -60 dB after the selected decay duration.
+        // Deriving it from each comb's actual length keeps Decay meaningful
+        // when Size, room type, or device sample rate changes.
+        const float comb_seconds = static_cast<float>(length) / static_cast<float>(sample_rate_);
+        const float feedback = std::clamp(
+            std::pow(0.001f, comb_seconds / decay_seconds), 0.05f, 0.985f);
         state.reverb[comb][state.reverb_index[comb]] = bound_effect_feedback(
             reverb_input + (state.reverb_damped[comb] * feedback));
         comb_output[comb] = delayed;
         state.reverb_index[comb] = (state.reverb_index[comb] + 1) % length;
     }
-    const float reverb_left = (comb_output[0] + comb_output[2] - (0.35f * comb_output[1])) * wet_gain;
-    const float reverb_right = (comb_output[1] + comb_output[3] - (0.35f * comb_output[0])) * wet_gain;
+    const float late_left =
+        (comb_output[0] + comb_output[2] - (0.35f * comb_output[1])) * wet_gain;
+    const float late_right =
+        (comb_output[1] + comb_output[3] - (0.35f * comb_output[0])) * wet_gain;
+    float reverb_left = patch_.effects.reverb_late_reflections
+        ? late_left + (early_left * 0.18f)
+        : early_left + (late_left * 0.24f);
+    float reverb_right = patch_.effects.reverb_late_reflections
+        ? late_right + (early_right * 0.18f)
+        : early_right + (late_right * 0.24f);
+
+    // Tone is a musical tilt around roughly 1.2 kHz after the explicit wet
+    // band limits. Dark values reduce the high band; bright values gently
+    // reduce lows and lift detail without destabilizing the feedback network.
+    const float tone_coefficient = std::exp(
+        -2.0f * static_cast<float>(pi) * 1200.0f / static_cast<float>(sample_rate_));
+    state.reverb_tone_low_left =
+        ((1.0f - tone_coefficient) * reverb_left) +
+        (tone_coefficient * state.reverb_tone_low_left);
+    state.reverb_tone_low_right =
+        ((1.0f - tone_coefficient) * reverb_right) +
+        (tone_coefficient * state.reverb_tone_low_right);
+    const float tone = (patch_.effects.reverb_tone * 2.0f) - 1.0f;
+    const auto apply_tone = [tone](float wet, float low) {
+        const float high = wet - low;
+        if (tone < 0.0f) {
+            return low + (high * (1.0f + tone));
+        }
+        return (low * (1.0f - (tone * 0.45f))) + (high * (1.0f + (tone * 0.35f)));
+    };
+    const float reverb_gain = std::pow(10.0f, patch_.effects.reverb_gain_db / 20.0f);
+    reverb_left = apply_tone(reverb_left, state.reverb_tone_low_left) * reverb_gain;
+    reverb_right = apply_tone(reverb_right, state.reverb_tone_low_right) * reverb_gain;
     left += (reverb_left - left) * patch_.effects.reverb_mix;
     right += (reverb_right - right) * patch_.effects.reverb_mix;
     const float mid_side_mid = (left + right) * 0.5f;
