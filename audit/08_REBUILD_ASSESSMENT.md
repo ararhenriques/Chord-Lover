@@ -1,0 +1,94 @@
+# 08 · Development strategy and consolidated evidence
+
+**Recommend A, incremental refactoring, with explicit triggers for B.** Keep the Godot shell, native instrument, adapters and V1 readers. First protect file integrity and reliable release. A new application would still need to solve the same problems and establish musical parity. Confidence is **high** that a full rebuild is unjustified on available evidence, **moderate** that local changes alone will meet real-time targets. No accepted device budget or integrated playback measurement exists in these reports.
+
+## Sources
+
+Read in full at origin/main `d2f01c0e822ad939a11b37a827a7cba0b69ade72`. The fetched commit fast-forwarded the clean baseline `3a07de1c2d1c07b21d92d2e81e2373bf18fd64a8`. The entire tree delta was six added reports. A separate working-tree comparison outside audit was empty. Source references therefore apply to the frozen application. This consolidation used Git checks, source inspection and the isolated reruns documented below. Other execution results belong to the original auditors. No application changes, listening session, device test or full integration run was performed.
+
+[ARCH · architecture](01_ARCHITECTURE.md) · [FEAT · features](02_FEATURE_INVENTORY.md) · [DSP · audio](03_DSP_AUDIO.md) · [UX · interface](04_UI_UX.md) · [CODE · quality](05_CODE_QUALITY.md) · [QA · testing](06_TESTING.md). See [07](07_REUSABLE_COMPONENTS.md) for location abbreviations and unit estimates, [09](09_V2_REQUIREMENTS.md) for proposed acceptance criteria. Repeated source readings count as one mechanism. A probe adds evidence under its particular conditions only.
+
+## What could break a performance or lose work?
+
+|Priority and consolidated finding|Evidence and adjudication|Decision consequence|
+|---|---|---|
+|First · unsafe input and import ownership|CODE-01, CODE-05, FEAT-07. S99–124 divides by block alignment but reads channels × sample width. A nonzero stride alone cannot prove the last frame fits. The 30-second decode cap follows full-file reads. M5728–5752 uses seconds and sanitized names.|Frame bounds are a confirmed defect. Crash, memory exhaustion and destructive collision incidence are unknown. Validate before publishing or replacing any asset.|
+|First · lost gesture ownership|ARCH-03, ARCH-04, CODE-02, QA-03, DSP-01. E679–692 publishes before marking active. E920–927 forgets pads before fallible panic. E305–350 mutates requested patch/sample first. CODE observed a rejected load with changed name. DSP filled 255 slots and still had three voices after failed panic and later release.|The DSP probe resolves other reports’ uncertainty about possibility. Normal-load frequency remains unknown. Require all-or-none admission, independent recovery and consistent readback before adding producers.|
+|First · false durability|ARCH-08, FEAT-01, FEAT-06, CODE-03, UX-02, QA-01. M2858–2867 inserts a duplicated take in memory, ignores JSON result and clears working arrays. M3155–3164 checks open only. Rename and configuration have similar gaps.|The in-memory copy can survive that call. Permanent loss is conditional on failed persistence and later session loss. WAV success alone cannot certify timeline, name or settings. Test restart and retry.|
+|First · destructive library operations|UX-01, UX-06, UX-10, FEAT-15. Factory suffix resolution precedes user replacement, undo snapshots lack corresponding identity, and audio removal precedes metadata deletion. A factory refresh may replace edits.|Make destinations and survivors explicit before extending library features. Confirmation style and draft policy belong to the owner.|
+|First · output eligibility and fidelity|FEAT-02, FEAT-03, FEAT-08, FEAT-10, UX-03, QA-07. M3640–3706 seeds tempo and writes an end marker even without notes. Strums accumulate until release. M3475–3507 recalculates pitches while MIDI uses stored notes. M3627–3639 ignores copy completion.|A structurally valid empty track can pass a header test. Block misleading success. Decide transcription fidelity separately. Preserve WAV authority and label synthesized fallback.|
+|Next · timing and musical range|ARCH-05, FEAT-04, FEAT-05, FEAT-09, DSP-10. M5395–5418 and 5588–5606 request 90 versus 45 ms at 120 BPM in sixteenth mode. Both use dispatch time. H197–225 can collapse upper intervals. B49–58 divides by 48000.|Gate mismatch and fixed divisor are factual. Phase error magnitude is unmeasured. B's counter does not drive saved WAV visuals. Choose register and late-step policy before judging alternatives.|
+|Next · synthesis correctness|DSP-02, DSP-03, DSP-06, DSP-07. E1696–1701 and 1974–1978 repeat fractional terms at every fundamental wrap. DSP measured negligible 196/588 Hz for G4 Tonewheel. A mute stepped from −0.108773 to zero. At 96 kHz the 131071-frame delay holds about 1.365 s.|Correct the narrow calculation and test transitions. Audibility, other models’ exact errors, loop seams and alias severity require separate measurements and listening.|
+|Next · callback and ownership risks|ARCH-07, ARCH-11, ARCH-12, DSP-04, DSP-05, DSP-08, CODE-06. Repeated FX snapshots increase queue traffic. Drain-until-empty, shared sample retirement and pitch-based theft deserve stress. DSP's 32-voice host maximum 3.349 ms exceeded a 128/48000 s budget, while the 61-voice maximum was 2.634 ms.|No monotonic scaling claim, device dropout or observed race follows. Trace allocations, callback overlap and stolen-note release. Detailed FX setters carry fields absent from aggregate updates.|
+|Next · capture and route transitions|CODE-04, CODE-10, DSP-09, DSP-11, FEAT-14, QA-09. W114–123 samples emptiness before shutdown, so a final publication could intervene. A join alone cannot disprove that sequence. Drops shorten PCM relative to elapsed events. M3084–3154 assumes fixed PCM and trusts existing repaired siblings.|Retain worker and original audio. Force interleavings and verify counts. Separate internal repair from broader sample import. Android startup fallback does not guarantee recovery after WAV or disconnect.|
+|Next · input ownership and discovery|UX-04, UX-05, UX-07–09, FEAT-11–13. bpm_control lines 81–97 allow a tempo step before hold cancellation. Shared grid stroke state differs from safe copied grid arrays. FX mouse filters alone cannot prove where a second touch lands.|Keep the common surface model. Test actual viewport dispatch, accessibility and grip. Preview prompt and older product text are insufficient evidence of a shipping flow. M2826–2868 saves internally.|
+
+## Conflicting signals and evidence limits
+
+- **Sound Designer.** ARCH-10 failed twice, UX-11 failed then passed, and 02, 03, 05 and 06 reported passes. D1246–1255 requests 120 ms. The combined active/alpha check at godot/tests/sound_designer_test.gd:171–179 samples after 160 ms. Neither a permanent UI fault nor a specific timer cause follows. Record active state, completion, alpha and elapsed time independently. Check touch routing separately.
+- **Green versus playable.** QA-02, QA-04–08 and ARCH-09 agree once scope is separated. scripts/cloud-audit.sh:10–50 archives HEAD, checks nonempty declared PCM and explicitly skips smoke and recordings. The extension maps Windows x64 and Android arm64 only. Native, demo, gesture and icon passes are useful. The reported 240,000 frames and repeated host byte match are observations, not general gate guarantees. Gesture substitutes a synth. Missing CMake in one run and absent Linux mapping are environment/coverage limits. External CI is unknown.
+- **Good pitch versus missing partials.** The 391.995436 Hz generic sine and roughly 180 ms release at three rates in 03 §5 validate one path. They say little about fractional models or high-rate strings. Likewise, monitor click exclusion (ARCH-02) does not establish freedom from switching clicks. DSP-12 is a compiler warning pending invariant checks.
+- **Preserve versus replace.** DSP-03 justifies changing the fractional phase algorithm. ARCH-03/05 nominate larger replacements conditionally. CODE-06/07 support separating state ownership. None demonstrates a need to discard the surrounding engine. File length and agent convenience are maintainability considerations. CODE-09 and UX §7 require reference checks before pruning. Legacy take readers are independent.
+
+## Follow-up investigation · ARCH-10 and UX-11
+
+**Finding: the assertion is sensitive to frame timing.** The same code can be sampled while the fade is still progressing. This explains how the independent results can coexist. The exact frame histories of the earlier runs, the origin of their scheduling variation and the responsiveness of the shipping editor remain unresolved. There is no evidence here of a permanently stuck fade. A real input-routing defect cannot be ruled in or out by an opacity assertion.
+
+### Reproduction and controls
+
+Linux x86_64, Godot 4.7.2.stable.official.ed1daf0bf, headless. Each initial run extracted the baseline godot directory with git archive into a fresh directory, assigned separate HOME, TMPDIR, XDG_CONFIG_HOME, XDG_CACHE_HOME and XDG_DATA_HOME, imported with `godot --headless --path godot --editor --import`, then ran `godot --headless --path godot --script res://tests/sound_designer_test.gd` with a 60-second process limit. No application or repository test edits. Fixed-rate controls reused the first three imported workspaces sequentially in fresh processes with the original script and the indicated option before --script. All initial logs contained the same Linux extension errors across successes and failures. This suite constructs the designer directly. These runs do not certify extension behavior.
+
+|Original suite condition|Pass|Fail|Observation|
+|---|---:|---:|---|
+|Default, eight sequential fresh copies|4|4|Runs 2, 4, 5 and 8 failed only the fade check at line 174|
+|Default, four concurrent isolated copies|4|0|Concurrency unnecessary to reproduce failure. Small sample cannot establish a protective effect|
+|--fixed-fps 10|0|3|All exited 1 at line 174|
+|--fixed-fps 60|3|0|All exited 0 with suite pass marker|
+
+### Separating active state from alpha
+
+A **separate scratch copy of the test** attached a finished observer to the application's existing tween immediately after line 172. At the original timeout it logged active state, opacity, frame count, elapsed tween time and process delta, then allowed up to 30 process frames for completion before continuing. This changed observation order. Those runs are diagnostic only and excluded from the pass counts above.
+
+- Across 12 sequential default-rate observations, audition was active every time. In four, elapsed tween time at the timeout was 100 ms and alpha was 0.338889, outside the 0.01 tolerance. All four subsequently finished at approximately 0.32 within that same process-frame number. The other eight were inside tolerance, including two still approaching the target.
+- In three fixed 10 FPS observations the timer resumed with only one 100 ms tween step applied. The next tween update finished after the check. At fixed 60 FPS all three completion signals preceded the check. The quadratic ease-out residual after 100 of 120 ms is 0.68 × (1 − 100/120)² ≈ 0.01889, matching the observed miss.
+- The 160 ms scene timer does not ensure that 120 ms of tween updates have already run at the instant of the assertion. Fixed FPS controls simulated time, not phone latency. The experiment establishes a sufficient timing mechanism without identifying the reason for each historical failure. It does not justify relaxing the visual target or assuming the application is defective.
+
+**Reliability disposition.** Keep the intermittent check open until a bounded completion check and an independent responsiveness measurement are both repeatable. Track active flag, exact alpha, finish signal and restored filters separately. Exercise cancellation and an actual second touch over pads and transport on hardware. Do not erase a failed run by reporting only a successful retry.
+
+## Concurrent execution safety · QA-05
+
+**Unisolated runs are unsafe.** The risk is confirmed by path ownership, without deliberately colliding destructive operations. Native core_tests.cpp:782–829 and cleanup through 860 remove and recreate chord-lover-core-test.wav, chord-lover-metronome-test.wav and chord-lover-sampler-test.wav under the OS temporary directory. A second process can unlink or replace another's fixture between creation and verification. Even serial execution can remove pre-existing files with matching names. cloud-audit.sh:10–23 isolates its archive and HOME/XDG but inherits TMPDIR. Separate Git copies alone do not protect these paths.
+
+In this review, four concurrent executions of one baseline native test binary (g++ -std=c++17 -pthread, native sources and core_tests.cpp) each used a distinct working directory, HOME and TMPDIR. All four exited 0 with the core pass marker. This establishes feasibility of isolated Linux runs only. No shared-directory contention experiment was necessary. Nothing connects these native filenames to the standalone Designer failures.
+
+Godot recordings_test.gd:54,162,196–223 writes and removes predictable user:// files including recordings-test.mid, legacy-orphan.wav and recovered siblings. A private project tree alone need not separate user data. Use a disposable profile per process, verify the resolved user:// and OS temporary roots, separate project import caches and build outputs, and only clean owned directories. On Windows isolate TEMP/TMP and the actual Godot user profile. Serialize access to any remaining shared resource, including a physical device. Never run destructive fixtures against a real library. The recording suite remains pending on a supported runner.
+
+## Additional review findings
+
+**N1 · Capture begun mid-hold** (related ARCH-02, FEAT-02, FEAT-08). M2750–2819 clears events and snapshots harmony without held notes. M3555–3558 returns immediately when no replay is active. M3178–3197 logs only during capture. E1000–1030 can therefore capture an existing sustain while the timeline contains only its later release. This is a source-based risk even with a healthy queue. Compare a hold spanning REC across PCM, visual replay, fallback and MIDI. Decide whether to seed the timeline or disclose the boundary.
+
+**N2 · Monitor and file can differ between beats** (related ARCH-02, DSP-02). E1000–1025 applies another soft limit to the whole monitor sum only when click is enabled, after capture. Above the knee, even a decayed click need not yield the recorded amplitude. Compare aligned hot and quiet renders with click on/off away from beats. Measure the difference before deciding whether protection or monitor parity should prevail. Neither case was reproduced here.
+
+## Strategy comparison
+
+Relative costs assume comparable feature coverage, the existing team and the same release bar. These are engineering judgments, not measured schedules. A allows local algorithm corrections. B replaces a subsystem behind a stable interface. C creates a separate implementation using V1 as reference.
+
+|Criterion|A · incremental|B · selective replacement|C · controlled V2|
+|---|---|---|---|
+|Development effort|Lowest initial cost, focused fixes can ship separately|Medium to high, prototypes and parallel comparisons|Highest, dual maintenance, migration and complete requalification|
+|Technical debt|Retires demonstrated defects, retains some coupled paths|Can retire a flawed contract, adds transition adapters|Fresh boundaries possible, undocumented behavior becomes migration debt|
+|Audio quality and reliability|Retains known tone and permits focused corrections|Can guarantee new delivery or timing semantics if validated|All timbres, tails, latency and recovery need new evidence|
+|Maintainability|Improves as owners leave Main, slow if extraction stalls|Clearer isolated APIs with temporary version burden|Uniform design possible, long overlap with V1 support|
+|Feature preservation|Best continuity for gestures and old takes|High outside replacement, parity required across boundary|Hardest to preserve small interactions and old data|
+|Regression risk|Localized, still high in shared scheduling code|Concentrated at cutover and ordering boundaries|Broad across input, DSP, files and devices|
+|Mobile performance|Profile actual bottlenecks cheaply, existing ceiling unknown|Target measured hot paths, avoid dual rendering on device|Possible gains only with measured prototype, fresh thermal risk|
+|Extensibility|Adequate for current scope after extraction|Better for approved clock or command expansion|Most design freedom if product changes fundamentally|
+|Independent AI agents|One Main integrator, separate fixtures and pure modules|Good parallelism after contracts and comparison fixtures stabilize|Early contract churn and divergent interpretations demand heavy integration|
+|Long-term tests and infrastructure|Maintain native, Windows and device lanes plus legacy corpus|Same lanes plus differential traces and rollback until cutover|Two product pipelines, migration matrix and long-lived V1 reference artifacts|
+
+## Sequencing and decision gates
+
+1. **Establish evidence in parallel with containment.** Isolate profiles, record candidate identity, provision the real binding lane and capture V1 traces. Prioritize decoder bounds, panic and durable saves independently. Avoid bundling DSP changes with event reordering.
+2. **Define contracts before parallel edits.** One integrator owns Main and binding changes. Separate agents can own native admission, file fixtures, DSP references and UI tests against agreed inputs. Reviewers compare accepted events, surviving files and decoded audio. Stable take identity precedes retries and deletion. Accepted gesture semantics precede timeline and MIDI parity. Route ownership precedes interruption and clock work.
+3. **Stay with A** if focused corrections satisfy approved release, timing and callback budgets under stress. **Choose B** for the smallest failing unit if admission cannot guarantee recovery, frame scheduling still misses approved phase limits, or profiling isolates a persistent callback bottleneck. Compare recorded inputs on old and candidate implementations offline. Require unchanged unrelated outcomes, owner-approved sonic differences and a reversible switch before cutover.
+4. **Reopen C** only if an approved product change invalidates multiple core contracts or controlled device comparisons demonstrate a host constraint that survives B. Require a playable vertical slice covering touch, sound, record, reopen and return to live output, a versioned importer, side-by-side owner review and a funded rollback period. Keep V1 and original files available until migration is proven. Missing test infrastructure alone favors investment shared by all three options.
