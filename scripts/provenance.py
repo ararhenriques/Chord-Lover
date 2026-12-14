@@ -1,0 +1,124 @@
+"""Read-only source and dependency checks. No fetch or checkout."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import shutil
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+REPO = "https://github.com/ararhenriques/Chord-Lover.git"
+PINS = {"godot-cpp": "60b5a4196de8442b43b32ba68ebe1e79cfcb762f",
+        "oboe": "a81bb9f87d4105b84b682685d3bfbb5beca371d1"}
+
+
+def git(root, *args):
+    return subprocess.check_output(
+        ["git", "--no-optional-locks", "--no-replace-objects", "-C", root, *args],
+        timeout=45).decode().rstrip("\n")
+
+
+def digest(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def manifest(root):
+    if root.is_symlink() or not root.is_dir():
+        raise ValueError(f"unsafe root {root}")
+    files = {}
+    for path in root.iterdir():
+        if path == root / ".git":
+            continue
+        for item in [path, *path.rglob("*")]:
+            if item.is_symlink() or not (item.is_dir() or item.is_file()):
+                raise ValueError(f"unsupported input {item}")
+            if item.is_file():
+                files[item.relative_to(root).as_posix()] = digest(item)
+    return files
+
+
+def verify(root, pin, info, advertised=None):
+    if Path(git(root, "rev-parse", "--show-toplevel")).resolve() != root.resolve():
+        raise ValueError("foreign destination")
+    head = git(root, "rev-parse", "HEAD")
+    info.update(head=head, tree=git(root, "rev-parse", "HEAD^{tree}"),
+                changes=git(root, "status", "--porcelain", "--ignored", "-uall").splitlines())
+    if head != pin or (advertised is not None and advertised != pin):
+        raise ValueError("stale checkout or moved ref")
+    if info["changes"]:
+        raise ValueError(f"dirty inputs: {info['changes'][:3]}")
+    # Compare raw bytes even when Git's index flags hide edits or filters.
+    expected = {}
+    for row in git(root, "ls-tree", "-rz", head).split("\0")[:-1]:
+        meta, name = row.split("\t", 1)
+        mode, kind, oid = meta.split()
+        if kind != "blob" or mode not in ("100644", "100755"):
+            raise ValueError(f"unsupported tree entry {name}")
+        expected[name] = oid
+    files = manifest(root)
+    if files.keys() != expected.keys():
+        raise ValueError("unexpected or missing files")
+    for name, oid in expected.items():
+        data = (root / name).read_bytes()
+        if hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest() != oid:
+            raise ValueError(f"modified bytes: {name}")
+    info["files"] = dict(sorted(files.items()))
+    info["manifest_sha256"] = hashlib.sha256(json.dumps(info["files"]).encode()).hexdigest()
+
+
+def inventory(info):
+    info.update(system=platform.platform(), arch=platform.machine(),
+                profile=str(Path.home()), temp=os.getenv("TMPDIR", "/tmp"),
+                pins=PINS, tools={})
+    for tool in ("git", "g++", "ar", "python3", "godot", "timeout", "tar", "cmake", "ninja", "adb"):
+        path = shutil.which(tool)
+        info["tools"][tool] = None
+        if path:
+            output = subprocess.check_output([path, "--version"], stderr=subprocess.STDOUT,
+                                             timeout=15).decode()
+            info["tools"][tool] = dict(path=os.path.realpath(path), version=output.splitlines()[0],
+                                       sha256=digest(path))
+    mapping = ROOT / "godot/addons/chord_lover/chord_lover.gdextension"
+    info["mapping"] = [s for s in mapping.read_text().splitlines() if "res://" in s]
+    info["extensions"] = manifest(mapping.parent / "bin") if (mapping.parent / "bin").exists() else {}
+    tools = info["tools"]
+    native = bool(tools["g++"] and tools["ar"])
+    info["capabilities"] = dict(native_probe=native, render_probe=native,
+                                script_probe=bool(tools["godot"]), adb_probe=bool(tools["adb"]),
+                                linux_mapping=any(s.startswith("linux.") for s in info["mapping"]))
+
+
+def source(info, root=ROOT, repo=REPO, target="main", candidate=None):
+    ref = "refs/heads/" + target
+    git(root, "check-ref-format", ref)
+    if git(root, "remote", "get-url", "origin") != repo:
+        raise ValueError("unexpected origin")
+    fetched = git(root, "rev-parse", "--verify", f"refs/remotes/origin/{target}^{{commit}}")
+    remote, name = git(root, "ls-remote", "--exit-code", "origin", ref).split()
+    info.update(repository=repo, target=ref, advertised=remote, fetched=fetched,
+                candidate=candidate, branch=git(root, "branch", "--show-current"))
+    verify(root, candidate or fetched, info)
+    if ref != name or fetched != remote:
+        raise ValueError("stale tracking ref")
+    git(root, "merge-base", "--is-ancestor", fetched, info["head"])
+
+
+def preflight(info):
+    inventory(info)
+    source(info, target=os.getenv("CHORD_TARGET", "main"), candidate=os.getenv("CHORD_CANDIDATE"))
+
+
+if __name__ == "__main__":
+    result = {}
+    try:
+        if len(sys.argv) == 1:
+            preflight(result)
+        else:
+            _, dependency, directory, pin = sys.argv
+            if pin != PINS[dependency]:
+                raise ValueError("unapproved pin")
+            verify(Path(directory), pin, result)
+    finally:
+        print(json.dumps(result, indent=2))
