@@ -3,6 +3,7 @@ extends SceneTree
 const SoundDesignerScript := preload("res://scripts/sound_designer.gd")
 
 var failures := 0
+var checks_run := 0
 
 func _initialize() -> void:
     var designer: SoundDesigner = SoundDesignerScript.new()
@@ -373,11 +374,13 @@ func _patch(waveform: int, attack: float, decay: float, sustain: float, release:
     }
 
 func _check(condition: bool, message: String) -> void:
+    checks_run += 1
     if not condition:
         failures += 1
         push_error("SOUND DESIGNER TEST FAILED: " + message)
 
 func _finish() -> void:
     if failures == 0:
+        print("sound_designer checks run: ", checks_run)
         print("Chord Lover sound designer tests passed.")
     quit(failures)

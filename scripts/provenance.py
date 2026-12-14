@@ -22,7 +22,7 @@ PIN_MANIFESTS = {
 
 def git(root, *args):
     return subprocess.check_output(
-        ["git", "--no-optional-locks", "--no-replace-objects", "-C", root, *args],
+        ["git", "--no-optional-locks", "--no-replace-objects", "-c", "core.commitGraph=false", "-C", root, *args],
         timeout=45).decode().rstrip("\n")
 
 
@@ -41,11 +41,34 @@ def manifest(root):
             if item.is_symlink() or not (item.is_dir() or item.is_file()):
                 raise ValueError(f"unsupported input {item}")
             if item.is_file():
+                if item.stat().st_nlink != 1:
+                    raise ValueError(f"linked input {item}")
                 files[item.relative_to(root).as_posix()] = digest(item)
     return files
 
 
+def check_repository(root):
+    overrides = {"GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE",
+                 "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+                 "GIT_REPLACE_REF_BASE", "GIT_GRAFT_FILE", "GIT_SHALLOW_FILE",
+                 "GIT_NAMESPACE", "GIT_EXEC_PATH", "GIT_QUARANTINE_PATH"}
+    for key in os.environ:
+        if key in overrides or key.startswith("GIT_CONFIG"):
+            raise ValueError(f"repository override {key}")
+    common = Path(git(root, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    for name in ("info/grafts", "objects/info/alternates", "objects/info/http-alternates"):
+        if os.path.lexists(common / name):
+            raise ValueError(f"untrusted Git metadata {name}")
+    if git(root, "for-each-ref", "--format=%(refname)", "refs/replace/"):
+        raise ValueError("replacement refs")
+    for key in git(root, "config", "--name-only", "--list").lower().splitlines():
+        if key in ("core.worktree", "core.alternaterefscommand", "remote.origin.uploadpack",
+                   "remote.origin.vcs", "extensions.partialclone") or key.endswith(".insteadof"):
+            raise ValueError(f"repository override {key}")
+
+
 def verify(root, pin, info, advertised=None):
+    check_repository(root)
     if Path(git(root, "rev-parse", "--show-toplevel")).resolve() != root.resolve():
         raise ValueError("foreign destination")
     head = git(root, "rev-parse", "HEAD")
@@ -100,9 +123,12 @@ def inventory(info):
 
 
 def source(info, root=ROOT, repo=REPO, target="main", candidate=None):
+    check_repository(root)
+    if git(root, "rev-parse", "--is-shallow-repository") != "false":
+        raise ValueError("incomplete candidate history")
     ref = "refs/heads/" + target
     git(root, "check-ref-format", ref)
-    if git(root, "remote", "get-url", "origin") != repo:
+    if git(root, "remote", "get-url", "--all", "origin") != repo:
         raise ValueError("unexpected origin")
     fetched = git(root, "rev-parse", "--verify", f"refs/remotes/origin/{target}^{{commit}}")
     remote, name = git(root, "ls-remote", "--exit-code", "origin", ref).split()
@@ -119,17 +145,21 @@ def preflight(info):
     source(info, target=os.getenv("CHORD_TARGET", "main"), candidate=os.getenv("CHORD_CANDIDATE"))
 
 
+def dependency(name, directory, pin, result):
+    if pin != PINS[name]:
+        raise ValueError("unapproved pin")
+    verify(Path(directory), pin, result)
+    if result["manifest_sha256"] != PIN_MANIFESTS[name]:
+        raise ValueError("dependency manifest mismatch")
+
+
 if __name__ == "__main__":
     result = {}
     try:
         if len(sys.argv) == 1:
             preflight(result)
         else:
-            _, dependency, directory, pin = sys.argv
-            if pin != PINS[dependency]:
-                raise ValueError("unapproved pin")
-            verify(Path(directory), pin, result)
-            if result["manifest_sha256"] != PIN_MANIFESTS[dependency]:
-                raise ValueError("dependency manifest mismatch")
+            _, name, directory, pin = sys.argv
+            dependency(name, directory, pin, result)
     finally:
         print(json.dumps(result, indent=2))

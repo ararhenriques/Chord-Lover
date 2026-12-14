@@ -4,14 +4,14 @@ import json
 import os
 from pathlib import Path
 import re
-import shlex
 import shutil
 import signal
 import subprocess
 import tempfile
 import uuid
-import wave
 
+from audit_checks import (CORE, ENGINE, FLAGS, PREVIEW, SUITES, check_engine,
+                          check_retained, pcm, tool, verify_rules)
 from provenance import ROOT, digest, manifest, preflight
 
 EXT = "res://addons/chord_lover/chord_lover.gdextension"
@@ -21,7 +21,6 @@ KNOWN = {
     "ERROR: No GDExtension library found for current OS and architecture "
     f"(linux.x86_64) in configuration file: {EXT}",
 }
-SUITES = {"gesture": "gesture tests", "icon": "app icon test", "sound_designer": "sound designer tests"}
 PLAN = ["preflight", "snapshot", "compile", "archive", "link-tests", "native",
         "link-demo", "inputs", "render", "wav", "import", *SUITES, "artifacts", "smoke", "recordings"]
 
@@ -31,7 +30,13 @@ def check_output(code, output, marker=None, engine=False):
         raise ValueError(f"exit {code}")
     if engine:
         for line in output.splitlines():
-            if line not in KNOWN and re.search(r"\b(errors?|fatal|exception|crash|failed|assertion)\b", line, re.I):
+            line = re.sub(r"\x1b\[[0-9;]*m", "", line).strip()
+            diagnostic = re.sub(r"\b0 errors?\b", "", line, flags=re.I)
+            if line not in KNOWN and re.search(
+                    r"\b(errors?|fatal|exception|crash(?:ed)?|failed|assertion|aborted|abort|"
+                    r"segmentation fault|core dumped|sig(?:abrt|segv|bus|ill|fpe|kill)|"
+                    r"bus error|illegal instruction|stack overflow|killed|caught signal)\b",
+                    diagnostic, re.I):
                 raise ValueError(line)
     if marker and marker not in output.splitlines():
         raise ValueError(f"missing {marker}")
@@ -41,10 +46,26 @@ def require(info):
     for name in ("git", "g++", "ar", "python3", "godot", "timeout", "tar"):
         if not info["tools"][name]:
             raise FileNotFoundError(name)
-    if not info["tools"]["godot"]["version"].startswith("4.7."):
-        raise ValueError("Godot 4.7 required")
+        tool(info, name)
+    if info["tools"]["godot"]["version"] != ENGINE:
+        raise ValueError(f"Godot {ENGINE} required")
     if info["capabilities"]["linux_mapping"]:
         raise ValueError("review Linux integration coverage before skipping")
+
+
+def supervised(cmd, build, log):
+    with log.open("xb") as out:
+        proc = subprocess.Popen(cmd, stdout=out, stderr=subprocess.STDOUT,
+                                cwd=build, start_new_session=True)
+        try:
+            return proc.wait()
+        finally:
+            # Also stop remaining group members on interruption or early exit.
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            proc.wait(timeout=5)
 
 
 def audit(work):
@@ -84,14 +105,23 @@ def audit(work):
 
     def run(name, args, seconds=120, marker=None, engine=False):
         log = build / (name + ".log")
-        cmd = ["timeout", str(seconds), *args]
-        checks[name]["command"] = cmd
-
         def execute():
-            with log.open("wb") as out:
-                code = subprocess.call(cmd, stdout=out, stderr=subprocess.STDOUT, cwd=build)
-            checks[name].update(exit=code, log_sha256=digest(log))
-            check_output(code, log.read_text(errors="replace"), marker, engine)
+            executable = args[0] if args[0].startswith("./") else tool(info, args[0])
+            cmd = [tool(info, "timeout"), "--kill-after=2s", str(seconds), executable, *args[1:]]
+            checks[name]["command"] = cmd
+            if name == "icon" and os.path.lexists(build / PREVIEW):
+                raise ValueError("stale preview")
+            save()
+            try:
+                code = supervised(cmd, build, log)
+                checks[name]["exit"] = code
+            finally:
+                if log.is_file():
+                    checks[name]["log_sha256"] = digest(log)
+            output = log.read_text(errors="replace")
+            check_output(code, output, marker, engine)
+            if engine:
+                check_engine(name, output, work, info)
 
         step(name, execute, "exit 0" + (" without unexpected errors" if engine else "")
              + (" and " + marker if marker else ""))
@@ -113,55 +143,44 @@ def audit(work):
                 raise ValueError("snapshot mismatch")
 
     def compiler_inputs():
-        inputs = {}
-        for depfile in build.glob("*.d"):
-            deps = depfile.read_text().replace(chr(92) + "\n", " ").split(":", 1)[1]
-            for name in shlex.split(deps):
-                if name in inputs:
-                    continue
-                path = (build / name).resolve()
-                inputs[name] = digest(path)
-                if path.is_relative_to(work):
-                    rel = path.relative_to(work).as_posix()
-                    if inputs[name] != info["files"].get(rel):
-                        raise ValueError(f"unexpected local input {name}")
-                elif not path.is_relative_to("/usr"):
-                    raise ValueError(f"review external compiler input {path}")
-        if len(list(build.glob("*.d"))) != len(units) + 2 or not inputs:
-            raise ValueError("missing compiler dependency records")
-        record["compiler_inputs"] = inputs
+        record["compiler_inputs"], record["rules"] = verify_rules(build, info)
 
-    def pcm():
-        with wave.open(str(build / "demo.wav"), "rb") as wav:
-            if wav.getparams()[:4] != (2, 2, 48000, 240000):
-                raise ValueError("unexpected WAV format or length")
-            data = wav.readframes(240000)
-            if len(data) != 960000 or not any(data):
-                raise ValueError("truncated or silent WAV")
+    def validate_wav():
+        checks["wav"]["sha256"] = pcm(build / "demo.wav")
 
     save()
     step("preflight", inspect, "clean verified revision and required tools")
     step("snapshot", snapshot, "exact native and godot manifests")
-    flags = ["g++", "-std=c++17", "-g", "-fPIC", "-I../native/include", "-MD"]
-    units = ["harmony", "sample_data", "synth_engine", "wav_recorder"]
-    run("compile", flags + ["-c"] + [f"../native/src/{s}.cpp" for s in units])
-    run("archive", ["ar", "rcs", "core.a"] + [s + ".o" for s in units])
+    flags = ["g++", *FLAGS, "-MD"]
+    run("compile", flags + ["-c"] + [f"../native/src/{s}.cpp" for s in CORE])
+    run("archive", ["ar", "rcs", "core.a"] + [s + ".o" for s in CORE])
     run("link-tests", flags + ["../native/tests/core_tests.cpp", "core.a", "-o", "core_tests"])
     run("native", ["./core_tests"], marker="All chord_lover core tests passed.")
     run("link-demo", flags + ["../native/tools/render_demo.cpp", "core.a", "-o", "render_demo"])
     step("inputs", compiler_inputs, "six depfiles, verified local inputs and hashed system headers")
     run("render", ["./render_demo", "demo.wav"], 60)
-    step("wav", pcm, "240000 non-silent stereo frames, 48 kHz PCM16")
+    step("wav", validate_wav, "240000 non-silent stereo frames, 48 kHz PCM16")
     godot = ["godot", "--headless", "--path", str(work / "godot")]
     run("import", godot + ["--editor", "--import"], 90, engine=True)
     for suite, label in SUITES.items():
-        run(suite, godot + ["--script", f"res://tests/{suite}_test.gd"], 90,
+        run(suite, godot + ["--verbose", "--script", f"res://tests/{suite}_test.gd"], 90,
             f"Chord Lover {label} passed.", True)
+
     def collect():
         record["artifacts"] = manifest(build)
         record["generated"] = manifest(work / "godot" / ".godot")
 
-    step("artifacts", collect, "SHA-256 manifests")
+        check_retained(record, build)
+        save()
+        require(info)
+        for folder in ("native", "godot"):
+            for name, value in info["files"].items():
+                if name.startswith(folder + "/") and digest(work / name) != value:
+                    raise ValueError(f"changed snapshot {name}")
+        # Re-read the persisted evidence immediately before granting credit.
+        check_retained(json.loads((work / "run.json").read_text()), build)
+
+    step("artifacts", collect, "validated WAV, logs, inputs and retained SHA-256 manifests")
     print("SKIPPED smoke and recordings (no Linux mapping)\nPASS Linux subset")
 
 
@@ -171,7 +190,9 @@ if __name__ == "__main__":
     for key in ("HOME", "TMPDIR", "TMP", "TEMP", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME"):
         (work / key).mkdir()
         os.environ[key] = str(work / key)
-    for key in ("CPATH", "CPLUS_INCLUDE_PATH", "LIBRARY_PATH", "GCC_EXEC_PREFIX", "COMPILER_PATH"):
+    for key in ("CPATH", "CPLUS_INCLUDE_PATH", "LIBRARY_PATH", "GCC_EXEC_PREFIX", "COMPILER_PATH",
+                "CFLAGS", "CXXFLAGS", "CPPFLAGS", "LDFLAGS", "DEPENDENCIES_OUTPUT",
+                "SUNPRO_DEPENDENCIES", "GCC_COMPARE_DEBUG", "GCC_EXTRA_DIAGNOSTIC_OUTPUT"):
         os.environ.pop(key, None)
     signal.signal(signal.SIGTERM, signal.default_int_handler)
     audit(work)
