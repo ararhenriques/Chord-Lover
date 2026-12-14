@@ -1,6 +1,6 @@
 # Phase 7 owner decision register
 
-All options remain open. These are infrastructure choices, separate from [product evidence checkpoints](../planning/OPEN_DECISIONS.md). Record the owner's selection, date, scope, evidence link and superseded choice here in a future reviewed update. No permission changes follow from accepting this design alone.
+The owner has recorded provisional selections below, subject to independent review. These are infrastructure choices, separate from [product evidence checkpoints](../planning/OPEN_DECISIONS.md). Record the owner's selection, date, scope, evidence link and superseded choice here in a future reviewed update. No permission changes follow from accepting this design alone.
 
 | ID and question | Options and tradeoffs | Recommendation and consequence | Blocking scope and latest decision |
 |---|---|---|---|
@@ -10,3 +10,7 @@ All options remain open. These are infrastructure choices, separate from [produc
 | INF-004 · Which additional environments may agents access? | Existing rootless cloud and supervised local execution minimize exposure but require manual transfer. Dedicated managed runners increase throughput but require spending, credential isolation and device custody. | Keep current split and human-operated Windows and Android checks. No unattended access to personal machines. Review measured queue delays before buying capacity. | No block for existing supervised work. Decide before any new paid provisioning or remote machine access, at latest before a dependent Phase 10 runner is enabled. |
 
 Delegate filenames, JSON formatting, utility language and fixture mechanics within these bounds. Existing OD-001 platform direction, OD-027 vetoes and owner release authority are binding. SPEC-REV2-001 remains a product verification obligation under OD-008 in the [correction register](../planning/SPECIFICATION_CORRECTIONS.md#spec-rev2-001).
+
+## Provisional owner selections — 2026-12-13
+
+Owner explicitly selected INF-001 C (GitHub Issues with Git contracts), INF-002 A (owner-only merges), INF-003 A (owner-managed restricted storage), and INF-004 A (existing supervised environments). These selections are provisional pending Agent 14 independent review and final owner disposition. Existing feasibility, enforcement, retention and access prerequisites remain open. No permission changes, paid provisioning, unattended access or live adoption are authorized by this record.
