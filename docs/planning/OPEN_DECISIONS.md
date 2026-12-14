@@ -14,8 +14,8 @@ The choice column records the original ballot, including qualifications. OD-005 
 | OD-004 | Audio interruption and recovery | A. | Audio platform · M1 | Trace retry exhaustion and in-app recovery per route |
 | OD-005 | Recording overload behavior | D, with A as the provisional preferred approach. | Recorder · M1 | Owner selects overload policy from drift and usability comparison |
 | OD-006 | Gain staging and output ceiling | D. | DSP · M4 | Owner reviews matched listening and monitor versus file protection |
-| OD-007 | Recorded musical events | A. | Recorder · M1 | Trace held, delayed and stolen notes around capture start |
-| OD-008 | Pattern length and timing | D. | Timing · M2 | Owner reviews maximum, gates, skip rule and phase tolerance from stalled traces |
+| OD-007 | Recorded musical events | A. | Recorder · M1 | Audio, recorder and storage agree on V2-A-04 clock mapping, ownership and snapshot representation before integrating take writes. Trace held, delayed, cancelled, rejected, stolen and interrupted notes against PCM, then reopen and compare |
+| OD-008 | Pattern length and timing | D. | Timing · M2 | Before timing acceptance, owner reviews Pattern maximum and gates and the late-step rules and phase tolerances for Pattern and arp from separate stalled traces. Arp coverage derives from FEAT-05 |
 | OD-009 | Musical register and pitch limits | D. | Harmony · M2 | Owner approves playable bounds and voice priority from sweeps and listening |
 | OD-010 | Ninth chord terminology | D. | Harmony · M2 | Review formula fixtures and minor spelling |
 | OD-011 | Chord transition articulation | D. | Harmony · M2 | Owner reviews control prototypes and ambiguous voice pairings |
@@ -27,8 +27,8 @@ The choice column records the original ballot, including qualifications. OD-005 
 | OD-017 | Effects audition behavior | A, with explicit owner instructions. | Interaction · M3 | Review grip tests and mirroring exceptions |
 | OD-018 | Undo and redo | B. | Editor · M3 | Trace save and restart to agree history lifetime |
 | OD-019 | Preset editing and saving | A, modified by explicit owner instructions. | Editor · M3 | Owner reviews default deletion, dirty draft lifetime and library update conflicts |
-| OD-020 | Workspace recall and navigation | A, with C as a future preference. | UX · M3 | Owner selects remembered fields from navigation trials |
-| OD-021 | Accessibility and device adaptability | D. | Accessibility · M3 | Approve sizing and assistive paths from compact and wide phone trials |
+| OD-020 | Workspace recall and navigation | A, with C as a future preference. | UX · M3 | Owner selects remembered fields and reviews Sound and Play Type swipe and settings proposals after trials with visible alternatives |
+| OD-021 | Accessibility and device adaptability | D. | Accessibility · M3 | Check mirrored index reach with both thumbs occupied and Active comprehension. Approve sizing and assistive paths from compact and wide phone trials |
 | OD-022 | Partial recording saves | A. | Storage · M1 | Fault matrix includes missing, corrupt and shared files and interrupted repair |
 | OD-023 | Event-based playback fidelity | C. | Playback · M2 | Check unavailable samples and fallback labels against replay fixtures |
 | OD-024 | Sample formats, library access and playback | D. | Samples · M3 | Test Android grants, bounded imports, licenses and decoding before owner selects codecs |

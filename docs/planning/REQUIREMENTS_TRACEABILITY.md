@@ -12,7 +12,7 @@ Follow each source to its [specification](V2_PRODUCT_SPECIFICATION.md) row for c
 | OD-004 | Audio interruption and recovery | Approved | V2-004 |
 | OD-005 | Recording overload behavior | Conditional | V2-005 |
 | OD-006 | Gain staging and output ceiling | Approved | V2-006, V2-033 |
-| OD-007 | Recorded musical events | Approved | V2-007 |
+| OD-007 | Recorded musical events | Approved | V2-007, V2-A-04 (M1 accepted capture) |
 | OD-008 | Pattern length and timing | Approved | V2-008 |
 | OD-009 | Musical register and pitch limits | Approved | V2-009 |
 | OD-010 | Ninth chord terminology | Approved | V2-010, V2-039 |
@@ -27,8 +27,8 @@ Follow each source to its [specification](V2_PRODUCT_SPECIFICATION.md) row for c
 | OD-019 | Preset editing and saving | Approved | V2-019, V2-032, V2-040, V2-043 |
 | OD-020 | Workspace recall and navigation | Approved | V2-020, V2-038 |
 | OD-021 | Accessibility and device adaptability | Approved | V2-021, V2-038 |
-| OD-022 | Partial recording saves | Approved | V2-022, V2-032 |
-| OD-023 | Event-based playback fidelity | Approved | V2-023, V2-037 |
+| OD-022 | Partial recording saves | Approved | V2-022, V2-032, V2-A-04 (reopen at M1) |
+| OD-023 | Event-based playback fidelity | Approved | V2-023, V2-037, V2-A-04 (M1 snapshots for M2 replay) |
 | OD-024 | Sample formats, library access and playback | Approved | V2-024, V2-034, V2-038 |
 | OD-025 | Chord offset range | Approved | V2-025 |
 | OD-026 | Creative expansion and V2 scope | Approved | V2-026, V2-037, V2-039 |
@@ -71,12 +71,12 @@ Follow each source to its [specification](V2_PRODUCT_SPECIFICATION.md) row for c
 | FR-029 | Compact sequencer steps | Investigate proposal in design review | V2-031 |
 | FR-030 | Row-wise sequencer reading order | Investigate proposal in design review | V2-031 |
 | FR-031 | Remove Halo layout | Addressed | V2-028 |
-| FR-032 | Index-accessible color bank switch | Addressed | V2-031 |
+| FR-032 | Index-accessible color bank switch | Addressed | V2-031, V2-016 · index switch with both thumbs engaged in each grip |
 | FR-033 | Redesign sample section | Addressed | V2-031 |
 | FR-034 | Consistent audition throughout | Addressed | V2-017 |
-| FR-035 | Swipe Sound to cycle presets | Addressed | V2-020 |
-| FR-036 | Swipe Play Type to cycle modes | Addressed | V2-020 |
-| FR-037 | Long press for settings | Addressed | V2-020 |
+| FR-035 | Swipe Sound to cycle presets | Investigate proposal in M3 trials | V2-020, V2-021 · Sound swipe changes only the preset |
+| FR-036 | Swipe Play Type to cycle modes | Investigate proposal in M3 trials | V2-020, V2-021 · Play Type swipe changes only the mode |
+| FR-037 | Long press for settings | Investigate proposal in M3 trials | V2-020, V2-021 · long-press each target for its own settings |
 | FR-038 | Remove redundant settings buttons | Investigate proposal in design review | V2-020 |
 | FR-039 | Skins and color themes | Deferred for owner cutoff after foundation | V2-039 |
 | FR-040 | More expressive/readable controls | Addressed | V2-021 |
@@ -118,7 +118,7 @@ Follow each source to its [specification](V2_PRODUCT_SPECIFICATION.md) row for c
 | HE-021 | Redo appears broken | UF-035 | Investigate against V2-018 |
 | HE-022 | Import stretches UI offscreen | UF-034 | Investigate against V2-024, V2-031 |
 | HE-023 | Full path instead of filename | UF-034 | Investigate against V2-024, V2-031 |
-| HE-024 | Active control unclear | UF-034 | Investigate against V2-024, V2-031 |
+| HE-024 | Active control unclear | UF-034 | Investigate under V2-031 by predicting Active and checking layer enablement and sound, alongside V2-024 |
 | HE-025 | Outdated Craft/Chaos parameters | UF-036 | Investigate against V2-041 |
 | HE-026 | Latency increases under load | UF-017 | Investigate against V2-003, V2-029, V2-D-05 |
 | HE-027 | Keyboard opens on app resume | UF-033 | Investigate against V2-020, V2-021, V2-031 |
@@ -135,16 +135,16 @@ Follow each source to its [specification](V2_PRODUCT_SPECIFICATION.md) row for c
 | UF-003 | E2. Instrument-only WAV capture, event timeline, WAV-first replay, event fallback, audio recovery (legacy scope superseded by OD-002), and player-piano reconstruction. ARCH-02. | Preserve | V2-P-07 |
 | UF-004 | E2. WAV decoder frame layout can permit reads beyond the data buffer. CODE-01. | Address | V2-F-01 |
 | UF-005 | E1/E2. Queue saturation can partially publish a chord, lose panic, clear ownership before rejection, and leave voices sounding. ARCH-03, DSP-01, CODE-02, QA-03. | Address | V2-F-02 |
-| UF-006 | E1/E2/E3. Patch, sample, and effects updates can change control readback before admission; multiple snapshots increase queue traffic; sample retirement may occur on the callback. ARCH-04, DSP-05, CODE-06, QA-03. | Address | V2-A-03 |
+| UF-006 | E1/E2/E3. Patch, sample, and effects updates can change control readback before admission; multiple snapshots increase queue traffic; sample retirement may occur on the callback. ARCH-04, DSP-05, CODE-06, QA-03. | Address rejection and investigate callback reclamation | V2-A-03, V2-F-02, V2-D-05 |
 | UF-007 | E2. The scene controller owns UI composition, storage, routing, transport, patch conversion, settings, and scheduling. ARCH-06, CODE-07. | Address | V2-A-02 |
 | UF-008 | E2/E3. Queue and shared-engine behavior rely on one serialized producer and one render consumer; shutdown and live rate ownership are implicit. ARCH-07. | Address | V2-A-01 |
 | UF-009 | E2. Recording completion and rename can report success after metadata failure, clear retryable events, and write directly to the destination. FEAT-01, CODE-03, QA-01. | Address | V2-F-03 |
 | UF-010 | E2. Settings, patterns, preset library, sample index, and related saves discard results; UI can display volatile state as durable. ARCH-08, FEAT-06, UX-02. | Address | V2-F-04 |
-| UF-011 | E2. Preset collisions can replace a custom sound unexpectedly, undo identity can cross presets, deletion can remove audio before metadata, and factory refresh can replace edits. FEAT-15, UX-01, UX-06, UX-10. | Address | V2-019, V2-F-06, V2-S-02 |
-| UF-012 | E2. Export availability ignores actual assets, MIDI can succeed with no notes, strum cut is not faithfully represented, and writes are incompletely checked. FEAT-02, FEAT-03, FEAT-08, FEAT-10, UX-03, QA-07. | Address | V2-012, V2-F-05 |
+| UF-011 | E2. Preset collisions can replace a custom sound unexpectedly, undo identity can cross presets, deletion can remove audio before metadata, and factory refresh can replace edits. FEAT-15, UX-01, UX-06, UX-10. | Address | V2-019, V2-F-06, V2-S-02, V2-F-08 |
+| UF-012 | E2. Export availability ignores actual assets, MIDI can succeed with no notes, strum cut is not faithfully represented, and writes are incompletely checked. FEAT-02, FEAT-03, FEAT-08, FEAT-10, UX-03, QA-07. | Address export and verify event reconstruction separately | V2-012, V2-F-05, V2-A-04, V2-023, V2-S-03 |
 | UF-013 | E2/E3. Import copies whole files before bounds, uses collision-prone names, can silently fail, and can delete a destination after decode failure. FEAT-07, CODE-05. | Address | V2-S-01 |
-| UF-014 | E2/E3. Pattern Test and live use different gates, frame-relative deadlines accumulate lateness, and fallback elapsed time assumes 48 kHz. ARCH-05, FEAT-04, FEAT-05, DSP-10. | Address | V2-008, V2-F-09, V2-F-10 |
-| UF-015 | E2/E4. Pattern identity forces four bars and normalizes names inconsistently; grid touches share stroke state; the owner finds 1/32 zigzag order confusing. FEAT-11, UX-07, HE-015. | Address | V2-008, V2-031, V2-S-02 |
+| UF-014 | E2/E3. Pattern Test and live use different gates, frame-relative deadlines accumulate lateness, and fallback elapsed time assumes 48 kHz. ARCH-05, FEAT-04, FEAT-05, DSP-10. | Address timing discrepancies and measure drift | V2-A-04 (independent M2 arp comparison), V2-008, V2-F-09, V2-F-10 |
+| UF-015 | E2/E4. Pattern identity forces four bars and normalizes names inconsistently; grid touches share stroke state; the owner finds 1/32 zigzag order confusing. FEAT-11, UX-07, HE-015. | Address | V2-008, V2-031, V2-S-02, V2-P-03, V2-A-05, V2-U-03 |
 | UF-016 | E2/E4/E6. Per-note MIDI clipping can collapse upper chord intervals; a compiler warning needs invariant checks; the owner observed one negative inversion failure and extreme arp noises. FEAT-09, DSP-12, HE-001, HE-014. | Address | V2-009, V2-030, V2-T-07 |
 | UF-017 | E3/E4. Callback drain, voice initialization, sample reclamation, dense FX, and recording can approach deadlines; the owner observed increased latency under load. ARCH-11, ARCH-12, DSP-04, DSP-05, HE-026. | Investigate | V2-003, V2-029, V2-D-05 |
 | UF-018 | E3/E4. Oldest-first voice stealing and cap reduction can leave stale owners; the owner observed stutter/pops above roughly half the voice range. DSP-08, HE-013. | Investigate | V2-029, V2-D-04 |
@@ -156,9 +156,9 @@ Follow each source to its [specification](V2_PRODUCT_SPECIFICATION.md) row for c
 | UF-024 | E4/E5. Reverb artifacts, chorus becoming tremolo-like, and tremolo sounding filter-like. HE-008, HE-009, HE-010. | Investigate | V2-015 |
 | UF-025 | E4 with E2 hypothesis. Preset changes appear to carry over prior sound; patch application currently sends multiple successive updates. HE-005, related FEAT-15 and UF-006. | Investigate | V2-014 |
 | UF-026 | E4/E5. Glide differs between color changes and key/interval changes; Drift is unclear or inaudible. HE-006, HE-007. | Investigate | V2-011, V2-015 |
-| UF-027 | E3. Recorder shutdown can exit around a final publication; dropped frames shorten PCM relative to wall-clock events; stop joins on the caller. CODE-04, DSP-09. | Investigate | V2-005, V2-T-03 |
+| UF-027 | E3. Recorder shutdown can exit around a final publication; dropped frames shorten PCM relative to wall-clock events; stop joins on the caller. CODE-04, DSP-09. | Investigate | V2-005, V2-A-04, V2-T-03 |
 | UF-028 | E2. Recording repair accepts a narrower WAV form than sample import, trusts recovered siblings by existence, and assumes little-endian internal output. CODE-10. | Address | V2-022, V2-S-02 |
-| UF-029 | E2. Product documentation describes an obsolete export prompt, status can report fixed values, fallback labels are incomplete, and a legacy helper appears unreferenced. FEAT-12, FEAT-13, CODE-09. | Address | V2-S-04, V2-F-10 |
+| UF-029 | E2. Product documentation describes an obsolete export prompt, status can report fixed values, fallback labels are incomplete, and a legacy helper appears unreferenced. FEAT-12, FEAT-13, CODE-09. | Correct reporting and investigate helper use | V2-S-04, V2-F-10, O-04 and [strategy matrix](DEVELOPMENT_STRATEGY.md#subsystem-disposition-matrix) dormant helpers row |
 | UF-030 | E2. A BPM gesture can both change tempo and toggle the metronome. UX-04. | Address | V2-F-07 |
 | UF-031 | E2/E3. FX audition may expose unrelated controls to a second touch; pattern and color interactions share state across fingers. UX-05, UX-07. | Address | V2-016, V2-017, V2-U-03 |
 | UF-032 | E1/E4. The Sound Designer fade assertion passes and fails based on frame timing; the owner also reports inconsistent audition. ARCH-10, UX-11, HE-017. | Investigate | V2-017, V2-T-01 |
@@ -169,7 +169,7 @@ Follow each source to its [specification](V2_PRODUCT_SPECIFICATION.md) row for c
 | UF-037 | E2/E6. Linux lacks a GDExtension mapping; smoke/recording suites are skipped; no tracked CI or candidate-APK gate exists. ARCH-09, QA-02, QA-08. | Address | V2-I-03, V2-I-04 |
 | UF-038 | E2/E3. PCM and MIDI checks are shallow or time-sensitive, smoke can accept residual sound, and fixed filenames/profile data can collide. QA-04, QA-05, QA-06, QA-07. | Address | V2-I-01, V2-T-02, V2-T-04, V2-T-05 |
 | UF-039 | E2. Direct builds use a movable godot-cpp branch while cloud setup pins a commit; tool and candidate provenance can drift. CODE-08, QA-08. | Address | V2-I-02 |
-| UF-040 | E2/E3. A recording started while a chord is already held captures audio but may log only the later release. audit/08 N1. | Investigate | V2-007 |
+| UF-040 | E2/E3. A recording started while a chord is already held captures audio but may log only the later release. audit/08 N1. | Investigate | V2-007, V2-A-04, V2-022, V2-S-03 |
 | UF-041 | E2/E3. The monitor applies protection after adding the click while the recorded file excludes the click and that final stage. audit/08 N2. | Investigate | V2-006, V2-D-02 |
 | UF-042 | E6. Sample reverse, extended sessions, MIDI compatibility, assistive input, and several hardware behaviors remain untested despite implemented paths. Human evaluation blank/untested items and audit limitations. | Investigate | V2-027, V2-T-06 |
 
@@ -181,7 +181,7 @@ Follow each source to its [specification](V2_PRODUCT_SPECIFICATION.md) row for c
 | ARCH-02 | UF-003 | Preserve under V2-P-07 |
 | ARCH-03 | UF-005 | Address under V2-F-02 |
 | ARCH-04 | UF-006 | Address under V2-A-03 |
-| ARCH-05 | UF-014 | Address under V2-008, V2-F-09, V2-F-10 |
+| ARCH-05 | UF-014 | Check Pattern under V2-008 and V2-F-09 against V2-A-04 |
 | ARCH-06 | UF-007 | Address under V2-A-02 |
 | ARCH-07 | UF-008 | Address under V2-A-01 |
 | ARCH-08 | UF-010 | Address under V2-F-04 |
@@ -193,13 +193,13 @@ Follow each source to its [specification](V2_PRODUCT_SPECIFICATION.md) row for c
 | FEAT-02 | UF-012 | Address under V2-012, V2-F-05 |
 | FEAT-03 | UF-012 | Address under V2-012, V2-F-05 |
 | FEAT-04 | UF-014 | Address under V2-008, V2-F-09, V2-F-10 |
-| FEAT-05 | UF-014 | Address under V2-008, V2-F-09, V2-F-10 |
+| FEAT-05 | UF-014 | Measure arp stalls, skips, swing, wrap and Waterfall independently under V2-A-04 and V2-P-03. Compare Pattern under V2-008 and V2-F-09 |
 | FEAT-06 | UF-010 | Address under V2-F-04 |
 | FEAT-07 | UF-013 | Address under V2-S-01 |
-| FEAT-08 | UF-012 | Address under V2-012, V2-F-05 |
+| FEAT-08 | UF-012 | Bind accepted patch and articulation under V2-A-04. Verify changed-library replay and Waterfall under V2-023 and V2-S-03. Check export separately under V2-012 and V2-F-05 |
 | FEAT-09 | UF-016 | Address under V2-009, V2-030, V2-T-07 |
 | FEAT-10 | UF-012 | Address under V2-012, V2-F-05 |
-| FEAT-11 | UF-015 | Address under V2-008, V2-031, V2-S-02 |
+| FEAT-11 | UF-015 | Check V2-A-05 identity and V2-S-02 storage, then V2-P-03 rename, cancellation, confirmed delete and factory protection alongside V2-008 length |
 | FEAT-12 | UF-029 | Address under V2-S-04, V2-F-10 |
 | FEAT-13 | UF-029 | Address under V2-S-04, V2-F-10 |
 | FEAT-14 | UF-019 | Address under V2-004, V2-S-05 |
@@ -208,11 +208,11 @@ Follow each source to its [specification](V2_PRODUCT_SPECIFICATION.md) row for c
 | DSP-02 | UF-021 | Address under V2-006, V2-D-02 |
 | DSP-03 | UF-020 | Address under V2-D-01 |
 | DSP-04 | UF-017 | Address under V2-003, V2-029, V2-D-05 |
-| DSP-05 | UF-006 | Address under V2-A-03 |
+| DSP-05 | UF-006 | Investigate final sample release on slot reuse under V2-D-05. Verify rejected swap or clear under V2-F-02 and accepted state under V2-A-03 |
 | DSP-06 | UF-022 | Address under V2-D-03 |
 | DSP-07 | UF-022 | Address under V2-D-03 |
 | DSP-08 | UF-018 | Address under V2-029, V2-D-04 |
-| DSP-09 | UF-027 | Address under V2-005, V2-T-03 |
+| DSP-09 | UF-027 | Reconcile V2-A-04 event positions and lost frames under V2-005 and V2-T-03 |
 | DSP-10 | UF-014 | Address under V2-008, V2-F-09, V2-F-10 |
 | DSP-11 | UF-019 | Address under V2-004, V2-S-05 |
 | DSP-12 | UF-016 | Address under V2-009, V2-030, V2-T-07 |
@@ -221,8 +221,8 @@ Follow each source to its [specification](V2_PRODUCT_SPECIFICATION.md) row for c
 | UX-03 | UF-012 | Address under V2-012, V2-F-05 |
 | UX-04 | UF-030 | Address under V2-F-07 |
 | UX-05 | UF-031 | Address under V2-016, V2-017, V2-U-03 |
-| UX-06 | UF-035 | Address under V2-018 |
-| UX-07 | UF-031 | Address under V2-016, V2-017, V2-U-03 |
+| UX-06 | UF-035 | Check history and preset identity under V2-018 and V2-F-08 |
+| UX-07 | UF-031 | Check V2-U-03 grid stroke ownership separately from V2-016 color restoration |
 | UX-08 | UF-033 | Address under V2-020, V2-021, V2-031 |
 | UX-09 | UF-033 | Address under V2-020, V2-021, V2-031 |
 | UX-10 | UF-011 | Address under V2-019, V2-F-06, V2-S-02 |
@@ -235,7 +235,7 @@ Follow each source to its [specification](V2_PRODUCT_SPECIFICATION.md) row for c
 | CODE-06 | UF-006 | Address under V2-A-03 |
 | CODE-07 | UF-007 | Address under V2-A-02 |
 | CODE-08 | UF-039 | Address under V2-I-02 |
-| CODE-09 | UF-029 | Address under V2-S-04, V2-F-10 |
+| CODE-09 | UF-029 | Investigate dynamic callers, previews and library exports under O-04 and [strategy matrix](DEVELOPMENT_STRATEGY.md#subsystem-disposition-matrix) dormant helpers row before any removal. V2-S-04 checks documentation only |
 | CODE-10 | UF-028 | Address under V2-022, V2-S-02 |
 | QA-01 | UF-009 | Address under V2-F-03 |
 | QA-02 | UF-037 | Address under V2-I-03, V2-I-04 |
@@ -249,18 +249,18 @@ Follow each source to its [specification](V2_PRODUCT_SPECIFICATION.md) row for c
 
 ## Consolidation and audit 09
 
-[Audit 07](../../audit/07_REUSABLE_COMPONENTS.md) informs preservation and the strategy matrix. [Audit 08](../../audit/08_REBUILD_ASSESSMENT.md) adds N1 → UF-040 → V2-007 (address mid-hold capture) and N2 → UF-041 → V2-D-02 (investigate monitor/file difference). Its fade and concurrency investigations feed V2-T-01 and V2-I-01 respectively.
+[Audit 07](../../audit/07_REUSABLE_COMPONENTS.md) informs preservation and the strategy matrix. [Audit 08](../../audit/08_REBUILD_ASSESSMENT.md) adds N1 → UF-040 → V2-007 and V2-A-04 (address mid-hold capture at M1) and N2 → UF-041 → V2-D-02 (investigate monitor/file difference). Its fade and concurrency investigations feed V2-T-01 and V2-I-01 respectively.
 
-[Audit 09](../../audit/09_V2_REQUIREMENTS.md) P, F, S, A, D, U, T and I rows map individually by adding V2- to the complete ID. Preserve P capabilities except Halo and required migrations. Address the remaining controls under V2 formats. Historical regression coverage remains distinct from reader commitments.
+[Audit 09](../../audit/09_V2_REQUIREMENTS.md) P, F, S, A, D, U, T and I rows map individually by adding V2- to the complete ID. Apply the [pre-change matrix](DEVELOPMENT_ROADMAP.md#before-refactoring) to V2-P-01 through V2-P-08 and repeat at integration. Preserve capabilities except Halo and required migrations. Address the remaining controls under V2 formats. Historical regression coverage remains distinct from reader commitments.
 
 | Source | Disposition |
 |---|---|
 | O-01 | Defer seeking until timed review shows friction with V2-023. |
 | O-02 | V2-019 covers maintenance. Defer usage inspection and workspace reset pending research. |
-| O-03 | Investigate scheduler only after V2-008 misses measured targets. Linux expansion follows V2-035. |
-| O-04 | Defer mixer, routing, scales and MIDI input until a musical use case passes V2-026. Check dynamic callers before cleanup under V2-S-04. |
+| O-03 | Investigate scheduler only after local correction still misses approved Pattern or arp phase limits under V2-008 or V2-A-04. Linux expansion follows V2-035. |
+| O-04 | Defer mixer, routing, scales and MIDI input until a musical use case passes V2-026. For CODE-09 check dynamic calls, preview capture, actual export and original-file safety under the [strategy matrix](DEVELOPMENT_STRATEGY.md#subsystem-disposition-matrix). Retain the helper if use remains uncertain. No removal is authorized here. |
 | H-01 | V2-001, V2-003 and V2-035. OD-002 supersedes legacy window. |
-| H-02 | V2-008 through V2-010 cover direction. Validate limits and scheduling. |
-| H-03 | V2-004, V2-005, V2-007, V2-012, V2-022 and V2-023. Compare overload choices. |
+| H-02 | V2-008 through V2-010 cover direction. Validate limits and scheduling, including separate M2 arp evidence under V2-A-04. |
+| H-03 | V2-004, V2-005, V2-007, V2-012, V2-022 and V2-023. Compare overload choices on the V2-A-04 M1 timeline before M2 replay and MIDI verification. |
 | H-04 | V2-006, V2-009, V2-013 and V2-D-02 through V2-D-04. Require listening and ranges. |
 | H-05 | V2-016 through V2-021. Validate gestures, history and recall. OD-002 supersedes migration. |
