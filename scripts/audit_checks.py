@@ -75,7 +75,7 @@ def verify_rules(build, info):
                 if digest(regular(path)) != info["files"].get(rel):
                     raise ValueError(f"unexpected local input {name}")
                 group = "local"
-            elif path.is_relative_to("/usr/include") or path.is_relative_to("/usr/lib/gcc"):
+            elif any(path.is_relative_to(root) for root in ("/usr/include", "/usr/lib/gcc", "/usr/lib/linux/uapi")):
                 group = "system"
             else:
                 raise ValueError(f"unexpected compiler input {path}")
