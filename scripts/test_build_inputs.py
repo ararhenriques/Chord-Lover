@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 import subprocess
 import tempfile
 
@@ -107,6 +108,7 @@ def sample(build, project, pinned):
     for path in re.findall(r"^(?:_Python3_EXECUTABLE|CMAKE_(?:CXX_COMPILER|MAKE_PROGRAM|COMMAND)):\w+=(.*)$",
                            cache, re.M):
         data["tools"][path] = digest(path)
+    data["tools"][shutil.which("ninja")] = digest(shutil.which("ninja"))
     commands = json.loads((build / "compile_commands.json").read_text())
     for obj in OBJECTS:
         entry, = [e for e in commands if e["output"] == obj]
@@ -155,6 +157,7 @@ def replay():
     bin_dir = ROOT / "godot/addons/chord_lover/bin"
     if bin_dir.exists():
         bin_dir.rename(work / "selection-bin")
+    configure(work / "missing", "-DFETCHCONTENT_FULLY_DISCONNECTED=ON", reject="returned non-zero")
     if args.online:
         smudge()
         configure(work / "online")
@@ -184,7 +187,7 @@ def replay():
             ("godot_cpp", args.godot, "binding_generator.py", "--skip-worktree"),
             ("oboe", args.oboe, "CMakeLists.txt", "--assume-unchanged")):
         changed = work / ("changed-" + name)
-        shutil.copytree(source, changed)
+        command("git", "clone", "--no-local", source, changed)
         git(changed, "update-index", flag, filename)
         with (changed / filename).open("a") as stream:
             stream.write("\n# cache drift\n")
