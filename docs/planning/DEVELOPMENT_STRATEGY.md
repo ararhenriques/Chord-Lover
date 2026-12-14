@@ -66,6 +66,19 @@ Binding owner decision: Sound Design Specialist is a distinct role from DSP engi
 | Build and verification infrastructure | Refactor and extend | Current cloud lane is partial, Windows integration is external, and candidate provenance is incomplete. UF-037, UF-038, UF-039. | Keep fast native and existing historical tests; add isolation and supported integration lanes. | Infrastructure gaps never justify application rebuild. |
 | Dormant helpers and obsolete documentation | Remove conditionally | Some paths appear unused and documentation describes an old workflow. UF-029. | Check dynamic calls, preview capture, exports, and migration before removal. | Remove only after references and supported workflows are verified. Check original-file safety. |
 
+## Characterization and comparison
+
+Apply the [roadmap fixture matrix](DEVELOPMENT_ROADMAP.md#before-refactoring) to incremental edits and replacement alike. Before changing a boundary, version the inputs and actual results with source and artifact identifiers, tools, configuration, route or rate where applicable, reproducible steps and raw traces or files. Assign a reviewer and distinguish four dispositions for each observation.
+
+| Observation | Comparison rule |
+|---|---|
+| Successful supported behavior | Replay identical inputs after each change. Require parity of relevant outputs within reviewed tolerances and investigate unexpected differences before handoff. |
+| Confirmed defect | Keep the failing reproduction as evidence. Assert the corrected outcome against the applicable control, such as whole-gesture rejection under V2-F-02. Never require the defect for parity. |
+| Explicitly superseded behavior | Cite the decision and test its replacement, such as FR-031 removal under V2-028. Keep V1 originals untouched without requiring a reader or Halo conversion. |
+| Insufficiently understood behavior | Retain the trace and uncertainty, such as HE-001. Seek an independent oracle or device reproduction and refer disputed intent to the owner before setting an expectation or changing that behavior. |
+
+Use Cloud for native and compatible Godot fixtures, offline renders and isolated file comparisons. Capture binding and mixer behavior on mapped Windows and actual touch, route and lifecycle paths on Android when the change affects them. Repeat on equivalent configurations. Record differences, reasons, corrective tests, skips and independent review. Unavailable required evidence stays pending. Never refresh the baseline merely to absorb a regression.
+
 ## Criteria for selective subsystem replacement
 
 Recommendation: a replacement proposal must satisfy every applicable gate:
@@ -98,11 +111,14 @@ Under OD-019, preserve preset-specific drafts, explicit Save and Save As, rename
 5. Verify in layers: native deterministic tests, offline signal analysis, Windows Godot integration, then Android hardware. Cloud evidence does not close Android latency or route recovery.
 6. Preserve human authority over acceptable attacks, tails, gain response, effect character, and matched-level changes.
 
+At M1, implement [V2-A-04 capture semantics](V2_PRODUCT_SPECIFICATION.md#m1-capture-contract) after session and admission safeguards. Confirm actual note ownership changes against PCM time and accepted patch versions before take persistence consumes them. Compare reopened records at M1, including cancellation before onset, theft, loss and interruption. Keep storage and sample reclamation off the callback. This contract leaves the scheduling mechanism and musical policies open.
+
 ## Musical correctness strategy
 
 - Build an independent harmony oracle covering twelve tonics, major and natural minor, seven degrees, Base plus all three banks, explicit inversions, voice leading, note-count limits, and register boundaries.
 - Compare core, adapter queries, accepted live events, player-piano reconstruction, event fallback, and parsed MIDI.
 - Sweep the exact HE-001 inversion sequence and high-register combinations that collapse or become noisy.
+- At M2 test arp and Pattern separately against the M1 clock. Compare stalls, swing, skips, wrap and sustained Waterfall notes before considering any scheduler replacement. Verify the user pattern library and protected factory patterns separately from confirmed default sound edits.
 - Apply OD-007 through OD-012 and OD-025. Validate remaining gates, limits, voice priorities and timing tolerances with the owner.
 - Convert every resolved musical bug into an oracle or event-trace regression.
 
