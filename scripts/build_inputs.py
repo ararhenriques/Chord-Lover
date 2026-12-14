@@ -26,7 +26,10 @@ def populate(name, source):
         subprocess.run(["git", "-C", source, *args], check=True, stdout=sys.stderr)
 
 
-def prepare(build, offline, sources):
+def prepare(build, extension, offline, sources):
+    if (extension.resolve() != extension or ".." in extension.parts or
+            (extension.exists() and (not extension.is_dir() or any(extension.iterdir())))):
+        raise ValueError(f"unsafe or occupied extension output {extension}")
     if build.resolve(strict=True) != build or not build.is_dir():
         raise ValueError("unsafe build root")
     if os.name == "posix" and (build.stat().st_uid != os.getuid() or build.stat().st_mode & 0o022):
@@ -80,11 +83,13 @@ def bindings(source, binary):
 if __name__ == "__main__":
     action, *args = sys.argv[1:]
     if action == "prepare":
-        build, offline, *paths = args
+        build, extension, offline, *paths = args
         sources = dict(zip(("godot_cpp", "oboe"), map(Path, paths)))
-        print(prepare(Path(build), offline == "offline", sources))
+        print(prepare(Path(build), Path(extension), offline == "offline", sources))
     elif action == "publish":
         publish(Path(*args))
+    elif action == "generator":
+        dependency("godot-cpp", Path(*args), PINS["godot-cpp"], {})
     elif action == "bindings":
         bindings(*map(Path, args))
     else:

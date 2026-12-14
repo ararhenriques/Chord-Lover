@@ -1,5 +1,8 @@
 """Run with python3 -B scripts/test_provenance.py. Only synthetic local Git refs."""
 import json
+import os
+import shutil
+import time
 from pathlib import Path
 import subprocess
 import sys
@@ -107,6 +110,112 @@ class Controls(unittest.TestCase):
 
     def test_unsupported(self):
         self.assertEqual(self.run_plan(KeyboardInterrupt)["recordings"]["status"], "SKIPPED")
+
+    def test_stack_graph(self):
+        git(self.repo, "checkout", "-qb", "stack")
+        self.file.write_text("review")
+        self.commit()
+        git(self.repo, "fetch", "-q", "origin")
+        stack = git(self.repo, "rev-parse", "HEAD")
+        git(self.repo, "checkout", "-q", "--detach")
+        self.file.write_text("child")
+        self.commit()
+        child = git(self.repo, "rev-parse", "HEAD")
+
+        def check(candidate, root=self.repo):
+            source({}, root, str(self.repo), "stack", candidate)
+
+        check(child)
+        with self.assertRaisesRegex(ValueError, "target base"):
+            source({}, self.repo, str(self.repo), "stack", child, self.pin)
+        unrelated = git(self.repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                        "commit-tree", "HEAD^{tree}", "-m", "unrelated")
+        git(self.repo, "checkout", "-q", "--detach", unrelated)
+        with self.assertRaises(subprocess.CalledProcessError):
+            check(unrelated)
+        git(self.repo, "replace", "--graft", unrelated, stack)
+        with self.assertRaisesRegex(ValueError, "replacement"):
+            check(unrelated)
+        git(self.repo, "replace", "-d", unrelated)
+        linked = self.root / "linked"
+        git(self.repo, "worktree", "add", "-q", "--detach", linked, unrelated)
+        graft = self.repo / ".git/info/grafts"
+        graft.write_text(f"{unrelated} {stack}\n")
+        for root in (self.repo, linked):
+            with self.assertRaisesRegex(ValueError, "grafts"):
+                check(unrelated, root)
+        graft.unlink()
+        git(self.repo, "checkout", "-q", "--detach", child)
+        check(child)
+        git(self.repo, "branch", "-f", "stack", child)
+        with self.assertRaisesRegex(ValueError, "stale tracking"):
+            check(child)
+
+    def test_graph_overrides(self):
+        for key in ("GIT_GRAFT_FILE", "GIT_COMMON_DIR", "GIT_DIR", "GIT_CONFIG_COUNT",
+                    "GIT_REPLACE_REF_BASE", "GIT_OBJECT_DIRECTORY", "GIT_SHALLOW_FILE"):
+            with self.subTest(key=key), patch.dict(os.environ, {key: "ignored"}):
+                with self.assertRaisesRegex(ValueError, "override"):
+                    self.inspect()
+        git(self.repo, "config", "remote.origin.uploadpack", "git-upload-pack")
+        with self.assertRaisesRegex(ValueError, "override"):
+            self.inspect()
+
+    def test_zero_exit_diagnostics(self):
+        audit.check_output(0, "0 errors\nUnable to open Android 'build-tools' directory.", engine=True)
+        for text in ("Segmentation fault (core dumped)", "Aborted (core dumped)", "SIGSEGV",
+                     "ERROR: different", "SCRIPT ERROR: invalid call", "Caught signal 11"):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                audit.check_output(0, "passed\n" + text, "passed", True)
+
+    def test_timeout_group(self):
+        run = audit.supervised
+
+        def resistant(cmd, build, log):
+            self.assertEqual(cmd[1], "--kill-after=2s")
+            command = 'trap "" TERM; sleep 30 & echo $$ $!; wait'
+            return run([*cmd[:2], "0.5s", "bash", "-c", command], build, log)
+
+        def fixture(info):
+            info.update(system="Linux", arch="x86_64",
+                        files={f"{d}/{k}": v for d in ("native", "godot")
+                               for k, v in audit.manifest(ROOT / d).items()},
+                        tools={name: {"path": str(Path(shutil.which(name)).resolve()),
+                                      "sha256": digest(shutil.which(name))} for name in ("g++", "timeout")})
+
+        start = time.monotonic()
+        with patch.object(audit, "preflight", fixture), patch.object(audit, "require"), \
+                patch.object(audit, "supervised", resistant), self.assertRaisesRegex(ValueError, "exit"):
+            audit.audit(self.root)
+        elapsed = time.monotonic() - start
+        self.assertLess(elapsed, 5)
+        checks = json.loads((self.root / "run.json").read_text())["checks"]
+        self.assertEqual(checks["compile"]["status"], "FAIL")
+        self.assertIn(checks["compile"]["exit"], (-9, 137))
+        self.assertEqual(checks["archive"]["status"], "BLOCKED")
+        pids = (self.root / "build/compile.log").read_text().split()
+        self.assertEqual(len(pids), 2)
+        for pid in pids:
+            status = Path("/proc") / pid / "stat"
+            self.assertFalse(status.exists(), f"unreaped child {pid}")
+        print(f"TERM-resistant group stopped after {elapsed:.2f}s")
+
+    def test_partial_setup(self):
+        script = (ROOT / "scripts/cloud-setup.sh").read_text()
+        guard = script[script.index("check_fresh_outputs()"):script.index("prepare_builds()")]
+        main = script[script.index("main() {"):]
+        probe = guard + '\nREPO_ROOT=$1; CACHE_ROOT=$1/cache; BIN_ROOT=$1/bin; shift\n' + main
+        command = ["bash", "-eu", "-c", probe, "fixture", self.root]
+        # No installer function is defined in this synthetic shell.
+        subprocess.run(["bash", "-eu", "-c", guard + 'REPO_ROOT=$1; check_fresh_outputs',
+                        "fixture", self.root], check=True)
+        partial = self.root / "build/cloud-linux"
+        partial.mkdir(parents=True)
+        sentinel = partial / "keep"
+        sentinel.write_bytes(b"review-keep")
+        self.assertEqual(subprocess.run(command, capture_output=True).returncode, 4)
+        self.assertFalse((self.root / "cache").exists())
+        self.assertEqual(sentinel.read_bytes(), b"review-keep")
 
     def test_foreign(self):
         dest = self.root / "oboe"

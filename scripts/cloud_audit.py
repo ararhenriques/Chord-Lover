@@ -1,4 +1,5 @@
 """Rootless Linux subset. Persist the whole plan before starting it."""
+import ctypes
 from datetime import datetime, timezone
 import json
 import os
@@ -8,6 +9,7 @@ import shutil
 import signal
 import subprocess
 import tempfile
+import time
 import uuid
 
 from audit_checks import (CORE, ENGINE, FLAGS, PREVIEW, SUITES, check_engine,
@@ -54,6 +56,10 @@ def require(info):
 
 
 def supervised(cmd, build, log):
+    # Linux PR_SET_CHILD_SUBREAPER. GNU timeout can itself die from the
+    # group KILL, leaving grandchildren to an init that never reaps them.
+    if ctypes.CDLL(None).prctl(36, 1, 0, 0, 0):
+        raise OSError("cannot supervise process group")
     with log.open("xb") as out:
         proc = subprocess.Popen(cmd, stdout=out, stderr=subprocess.STDOUT,
                                 cwd=build, start_new_session=True)
@@ -66,6 +72,16 @@ def supervised(cmd, build, log):
             except ProcessLookupError:
                 pass
             proc.wait(timeout=5)
+            deadline = time.monotonic() + 1
+            while True:
+                try:
+                    pid, _ = os.waitpid(-proc.pid, os.WNOHANG)
+                except ChildProcessError:
+                    break
+                if not pid:
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError("process group did not stop")
+                    time.sleep(0.01)
 
 
 def audit(work):
@@ -105,6 +121,7 @@ def audit(work):
 
     def run(name, args, seconds=120, marker=None, engine=False):
         log = build / (name + ".log")
+
         def execute():
             executable = args[0] if args[0].startswith("./") else tool(info, args[0])
             cmd = [tool(info, "timeout"), "--kill-after=2s", str(seconds), executable, *args[1:]]

@@ -9,7 +9,7 @@ import shlex
 import subprocess
 import tempfile
 
-from provenance import ROOT, PINS, dependency, digest, git, manifest, verify
+from provenance import ROOT as CHECKOUT, PINS, dependency, digest, git, manifest, verify
 
 OBJECTS = ("godot_extension/CMakeFiles/chord_lover_godot.dir/src/register_types.cpp.o",
            "_deps/godot_cpp-build/CMakeFiles/godot-cpp.dir/gen/src/classes/audio_stream.cpp.o")
@@ -144,13 +144,17 @@ def replay():
     print("candidate", project["head"], flush=True)
     sentinels()
     both = work / "selection"
-    configure(both, "-DANDROID=ON", *overrides)
+    configure(both, "-DANDROID=ON", "-DANDROID_ABI=arm64-v8a", "-DCMAKE_BUILD_TYPE=Debug", *overrides)
     for name, path in (("oboe", args.oboe), ("godot-cpp", args.godot)):
         pinned = {}
         dependency(name, path, PINS[name], pinned)
         report = both / (name.replace("-", "_") + "-inputs.json")
         require(report.stat().st_nlink == 1 and json.loads(report.read_text()) == pinned, name)
         print(name, pinned["manifest_sha256"])
+    # Every real configure gets a fresh project bin. Keep prior directories as evidence.
+    bin_dir = ROOT / "godot/addons/chord_lover/bin"
+    if bin_dir.exists():
+        bin_dir.rename(work / "selection-bin")
     if args.online:
         smudge()
         configure(work / "online")
@@ -176,6 +180,16 @@ def replay():
         configure(build, *overrides, f"-DGODOTCPP_CUSTOM_API_FILE={custom}", reject="Unverified binding")
     for name, path in (("oboe", args.oboe), ("godot-cpp", args.godot)):
         dependency(name, path, PINS[name], {})
+    for name, source, filename, flag in (
+            ("godot_cpp", args.godot, "binding_generator.py", "--skip-worktree"),
+            ("oboe", args.oboe, "CMakeLists.txt", "--assume-unchanged")):
+        changed = work / ("changed-" + name)
+        shutil.copytree(source, changed)
+        git(changed, "update-index", flag, filename)
+        with (changed / filename).open("a") as stream:
+            stream.write("\n# cache drift\n")
+        configure(work / ("dirty-" + name), "-DANDROID=ON", *overrides,
+                  f"-DFETCHCONTENT_SOURCE_DIR_{name.upper()}={changed}", reject="modified bytes")
     print("PASS Linux binding samples and negative controls")
 
 
@@ -190,4 +204,7 @@ if __name__ == "__main__":
     work = Path(tempfile.mkdtemp(prefix="chord-bindings."))
     print(work, flush=True)
     os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+    ROOT = work / "project"
+    command("git", "clone", "--no-local", CHECKOUT, ROOT)
+    require(git(ROOT, "rev-parse", "HEAD") == git(CHECKOUT, "rev-parse", "HEAD"), "clone mismatch")
     replay()

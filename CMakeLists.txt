@@ -40,6 +40,10 @@ if(CHORD_LOVER_BUILD_GODOT_EXTENSION)
     if(FETCHCONTENT_FULLY_DISCONNECTED)
         set(mode offline)
     endif()
+    set(extension_output "${PROJECT_SOURCE_DIR}/godot/addons/chord_lover/bin")
+    if(ANDROID)
+        string(APPEND extension_output "/android/${CMAKE_BUILD_TYPE}/${ANDROID_ABI}")
+    endif()
     set(sources "")
     foreach(name IN LISTS names)
         string(TOUPPER "${name}" key)
@@ -50,14 +54,21 @@ if(CHORD_LOVER_BUILD_GODOT_EXTENSION)
                 message(FATAL_ERROR "Missing or relative dependency override for ${name}")
             endif()
         endif()
+        if("${${name}_source}" MATCHES ";")
+            message(FATAL_ERROR "Unsupported dependency path")
+        endif()
         list(APPEND sources "${${name}_source}")
     endforeach()
     # Populate and verify every dependency before evaluating any of them.
-    execute_process(COMMAND ${verifier} prepare "${CMAKE_BINARY_DIR}" ${mode} ${sources}
+    execute_process(COMMAND ${verifier} prepare "${CMAKE_BINARY_DIR}" "${extension_output}" ${mode} ${sources}
         OUTPUT_VARIABLE stage OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
     set(GODOT_CPP_SYSTEM_HEADERS ON CACHE BOOL "Treat godot-cpp headers as system headers" FORCE)
     set(GODOT_CPP_BUILD_TESTS OFF CACHE BOOL "Disable godot-cpp tests" FORCE)
     add_subdirectory("${godot_cpp_source}" "${deps}/godot_cpp-build")
+    add_custom_target(verify_generator
+        COMMAND ${verifier} generator "${godot_cpp_source}"
+        VERBATIM)
+    add_dependencies(generate_bindings verify_generator)
     add_custom_target(verify_bindings
         COMMAND ${verifier} bindings "${godot_cpp_source}" "${deps}/godot_cpp-build"
         VERBATIM)

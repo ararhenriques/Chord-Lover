@@ -122,7 +122,7 @@ def inventory(info):
                                 linux_mapping=any(s.startswith("linux.") for s in info["mapping"]))
 
 
-def source(info, root=ROOT, repo=REPO, target="main", candidate=None):
+def source(info, root=ROOT, repo=REPO, target="main", candidate=None, base=None):
     check_repository(root)
     if git(root, "rev-parse", "--is-shallow-repository") != "false":
         raise ValueError("incomplete candidate history")
@@ -135,6 +135,8 @@ def source(info, root=ROOT, repo=REPO, target="main", candidate=None):
     info.update(repository=repo, target=ref, advertised=remote, fetched=fetched,
                 candidate=candidate, branch=git(root, "branch", "--show-current"))
     verify(root, candidate or fetched, info)
+    if base is not None and base != fetched:
+        raise ValueError("unexpected target base")
     if ref != name or fetched != remote:
         raise ValueError("stale tracking ref")
     git(root, "merge-base", "--is-ancestor", fetched, info["head"])
@@ -142,7 +144,8 @@ def source(info, root=ROOT, repo=REPO, target="main", candidate=None):
 
 def preflight(info):
     inventory(info)
-    source(info, target=os.getenv("CHORD_TARGET", "main"), candidate=os.getenv("CHORD_CANDIDATE"))
+    source(info, target=os.getenv("CHORD_TARGET", "main"), candidate=os.getenv("CHORD_CANDIDATE"),
+           base=os.getenv("CHORD_BASE"))
 
 
 def dependency(name, directory, pin, result):

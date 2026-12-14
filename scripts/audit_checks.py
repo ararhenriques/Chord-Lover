@@ -140,5 +140,7 @@ def check_retained(record, build):
     for name, value in IMPORTS.items():
         if record["generated"].get(name) != value:
             raise ValueError(f"import mismatch {name}")
+    if manifest(build) != artifacts:
+        raise ValueError("changed build artifacts")
     if manifest(build.parent / "godot/.godot") != record["generated"]:
         raise ValueError("changed Godot artifacts")

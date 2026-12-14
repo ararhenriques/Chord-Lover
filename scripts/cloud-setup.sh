@@ -312,19 +312,25 @@ path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 PY
 }
 
+check_fresh_outputs() {
+    local output
+    for output in "$REPO_ROOT/build/cloud-linux" "$REPO_ROOT/build/cloud-android-debug" \
+                  "$REPO_ROOT/godot/addons/chord_lover/bin" "$REPO_ROOT/godot/.godot"; do
+        if [[ -e "$output" || -L "$output" || "$(realpath -m -- "$output")" != "$output" ]]; then
+            echo "Existing or linked output, use a fresh disposable checkout: $output" >&2
+            exit 4
+        fi
+    done
+}
+
 prepare_builds() {
+    check_fresh_outputs
     export PYTHONDONTWRITEBYTECODE=1
     local host_build="${REPO_ROOT}/build/cloud-linux"
     local android_build="${REPO_ROOT}/build/cloud-android-debug"
     local android_cmake="${ANDROID_HOME}/cmake/${ANDROID_CMAKE_VERSION}/bin/cmake"
     local android_ninja="${ANDROID_HOME}/cmake/${ANDROID_CMAKE_VERSION}/bin/ninja"
 
-    for output in "$host_build" "$android_build" "$REPO_ROOT/godot/addons/chord_lover/bin"; do
-        if [[ -e "$output" || -L "$output" ]]; then
-            echo "Existing output, use a fresh disposable checkout: $output" >&2
-            exit 4
-        fi
-    done
     cmake -S "${REPO_ROOT}" -B "${host_build}" -G Ninja \
         -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
         -DCMAKE_BUILD_TYPE=Debug \
@@ -351,6 +357,7 @@ prepare_builds() {
 }
 
 main() {
+    check_fresh_outputs
     mkdir -p -- "${CACHE_ROOT}" "${BIN_ROOT}"
     install_system_packages
     prepare_dependency_sources
