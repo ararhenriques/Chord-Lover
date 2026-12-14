@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -22,7 +23,7 @@ KNOWN = {
 }
 SUITES = {"gesture": "gesture tests", "icon": "app icon test", "sound_designer": "sound designer tests"}
 PLAN = ["preflight", "snapshot", "compile", "archive", "link-tests", "native",
-        "link-demo", "render", "wav", "import", *SUITES, "smoke", "recordings"]
+        "link-demo", "inputs", "render", "wav", "import", *SUITES, "artifacts", "smoke", "recordings"]
 
 
 def check_output(code, output, marker=None, engine=False):
@@ -111,6 +112,25 @@ def audit(work):
             if observed != expected:
                 raise ValueError("snapshot mismatch")
 
+    def compiler_inputs():
+        inputs = {}
+        for depfile in build.glob("*.d"):
+            deps = depfile.read_text().replace(chr(92) + "\n", " ").split(":", 1)[1]
+            for name in shlex.split(deps):
+                if name in inputs:
+                    continue
+                path = (build / name).resolve()
+                inputs[name] = digest(path)
+                if path.is_relative_to(work):
+                    rel = path.relative_to(work).as_posix()
+                    if inputs[name] != info["files"].get(rel):
+                        raise ValueError(f"unexpected local input {name}")
+                elif not path.is_relative_to("/usr"):
+                    raise ValueError(f"review external compiler input {path}")
+        if len(list(build.glob("*.d"))) != len(units) + 2 or not inputs:
+            raise ValueError("missing compiler dependency records")
+        record["compiler_inputs"] = inputs
+
     def pcm():
         with wave.open(str(build / "demo.wav"), "rb") as wav:
             if wav.getparams()[:4] != (2, 2, 48000, 240000):
@@ -129,6 +149,7 @@ def audit(work):
     run("link-tests", flags + ["../native/tests/core_tests.cpp", "core.a", "-o", "core_tests"])
     run("native", ["./core_tests"], marker="All chord_lover core tests passed.")
     run("link-demo", flags + ["../native/tools/render_demo.cpp", "core.a", "-o", "render_demo"])
+    step("inputs", compiler_inputs, "six depfiles, verified local inputs and hashed system headers")
     run("render", ["./render_demo", "demo.wav"], 60)
     step("wav", pcm, "240000 non-silent stereo frames, 48 kHz PCM16")
     godot = ["godot", "--headless", "--path", str(work / "godot")]
@@ -136,9 +157,11 @@ def audit(work):
     for suite, label in SUITES.items():
         run(suite, godot + ["--script", f"res://tests/{suite}_test.gd"], 90,
             f"Chord Lover {label} passed.", True)
-    record["artifacts"] = manifest(build)
-    record["generated"] = manifest(work / "godot" / ".godot")
-    save()
+    def collect():
+        record["artifacts"] = manifest(build)
+        record["generated"] = manifest(work / "godot" / ".godot")
+
+    step("artifacts", collect, "SHA-256 manifests")
     print("SKIPPED smoke and recordings (no Linux mapping)\nPASS Linux subset")
 
 

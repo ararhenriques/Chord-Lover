@@ -14,6 +14,12 @@ PINS = {"godot-cpp": "60b5a4196de8442b43b32ba68ebe1e79cfcb762f",
         "oboe": "a81bb9f87d4105b84b682685d3bfbb5beca371d1"}
 
 
+PIN_MANIFESTS = {
+    "godot-cpp": "7816948d6a13fbc336243fd32cb7cd5cf5bf40f5295332229934530d3790cdea",
+    "oboe": "5e6e6a9d7a0d49b9d8fdf405251e3af7da27d5bada570455428971cbab015357",
+}
+
+
 def git(root, *args):
     return subprocess.check_output(
         ["git", "--no-optional-locks", "--no-replace-objects", "-C", root, *args],
@@ -76,8 +82,11 @@ def inventory(info):
         path = shutil.which(tool)
         info["tools"][tool] = None
         if path:
-            output = subprocess.check_output([path, "--version"], stderr=subprocess.STDOUT,
-                                             timeout=15).decode()
+            try:
+                output = subprocess.check_output([path, "--version"], stderr=subprocess.STDOUT,
+                                                 timeout=15).decode()
+            except (OSError, subprocess.SubprocessError):
+                continue
             info["tools"][tool] = dict(path=os.path.realpath(path), version=output.splitlines()[0],
                                        sha256=digest(path))
     mapping = ROOT / "godot/addons/chord_lover/chord_lover.gdextension"
@@ -120,5 +129,7 @@ if __name__ == "__main__":
             if pin != PINS[dependency]:
                 raise ValueError("unapproved pin")
             verify(Path(directory), pin, result)
+            if result["manifest_sha256"] != PIN_MANIFESTS[dependency]:
+                raise ValueError("dependency manifest mismatch")
     finally:
         print(json.dumps(result, indent=2))

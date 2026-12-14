@@ -18,27 +18,40 @@ add_subdirectory(native)
 
 if(CHORD_LOVER_BUILD_GODOT_EXTENSION)
     include(FetchContent)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    set(ENV{PYTHONDONTWRITEBYTECODE} 1)
+    # Check existing sources before FetchContent can replace a foreign directory.
+    function(verified_dependency name label url pin)
+        string(TOUPPER "${name}" key)
+        set(source "${FETCHCONTENT_SOURCE_DIR_${key}}")
+        if(NOT source)
+            set(source "${FETCHCONTENT_BASE_DIR}/${name}-src")
+        endif()
+        if(EXISTS "${source}" OR IS_SYMLINK "${source}" OR FETCHCONTENT_SOURCE_DIR_${key})
+            execute_process(
+                COMMAND "${Python3_EXECUTABLE}" -B "${PROJECT_SOURCE_DIR}/scripts/provenance.py"
+                        "${label}" "${source}" "${pin}"
+                OUTPUT_FILE "${CMAKE_BINARY_DIR}/${name}-inputs.json"
+                COMMAND_ERROR_IS_FATAL ANY)
+            set(FETCHCONTENT_SOURCE_DIR_${key} "${source}")
+        endif()
+        FetchContent_Declare(${name} GIT_REPOSITORY "${url}" GIT_TAG "${pin}")
+        FetchContent_MakeAvailable(${name})
+        execute_process(
+            COMMAND "${Python3_EXECUTABLE}" -B "${PROJECT_SOURCE_DIR}/scripts/provenance.py"
+                    "${label}" "${${name}_SOURCE_DIR}" "${pin}"
+            OUTPUT_FILE "${CMAKE_BINARY_DIR}/${name}-inputs.json"
+            COMMAND_ERROR_IS_FATAL ANY)
+    endfunction()
     set(GODOT_CPP_SYSTEM_HEADERS ON CACHE BOOL "Treat godot-cpp headers as system headers" FORCE)
     set(GODOT_CPP_BUILD_TESTS OFF CACHE BOOL "Disable godot-cpp tests" FORCE)
-    FetchContent_Declare(
-        godot_cpp
-        GIT_REPOSITORY https://github.com/godotengine/godot-cpp.git
-        GIT_TAG 4.5
-        GIT_SHALLOW TRUE
-        GIT_PROGRESS TRUE
-    )
-    FetchContent_MakeAvailable(godot_cpp)
+    verified_dependency(godot_cpp godot-cpp https://github.com/godotengine/godot-cpp.git
+        60b5a4196de8442b43b32ba68ebe1e79cfcb762f)
     if(ANDROID)
-        FetchContent_Declare(
-            oboe
-            GIT_REPOSITORY https://github.com/google/oboe.git
-            GIT_TAG 1.10.0
-            GIT_SHALLOW TRUE
-            GIT_PROGRESS TRUE
-        )
         set(OBOE_BUILD_SAMPLES OFF CACHE BOOL "Disable Oboe samples" FORCE)
         set(OBOE_BUILD_TESTS OFF CACHE BOOL "Disable Oboe tests" FORCE)
-        FetchContent_MakeAvailable(oboe)
+        verified_dependency(oboe oboe https://github.com/google/oboe.git
+            a81bb9f87d4105b84b682685d3bfbb5beca371d1)
     endif()
     add_subdirectory(godot_extension)
 endif()
