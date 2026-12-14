@@ -1,5 +1,7 @@
 # Chord Lover environment requirements
 
+For current Linux coverage and verified build procedures see the [Phase 7.2 matrix](infrastructure/ENVIRONMENT_CAPABILITY_MATRIX.md). Historical workstation observations below remain scoped to their original runs.
+
 Audit date: 2026-12-11
 Audited application baseline: `6ed4d2e` (`Advance Chord Lover to 0.44.1`)
 
@@ -38,11 +40,11 @@ There is no Node, Python application dependency, package manager manifest, datab
 
 `CMakeLists.txt` is the dependency manifest:
 
-1. `godot-cpp`, fetched from `https://github.com/godotengine/godot-cpp.git`, ref/branch `4.5`, shallow clone.
-2. Oboe, Android only, fetched from `https://github.com/google/oboe.git`, tag `1.10.0`, shallow clone.
+1. `godot-cpp`, fetched from `https://github.com/godotengine/godot-cpp.git`, 4.5 lineage, exact cloud commit.
+2. Oboe, Android only, fetched from `https://github.com/google/oboe.git`, 1.10.0 lineage, exact cloud commit.
 3. The C++ standard library and operating-system APIs.
 
-The source does not vendor either dependency. A clean build therefore needs GitHub access unless an agent supplies CMake `FETCHCONTENT_SOURCE_DIR_*` overrides. The cloud setup clones and verifies the exact audited commits, then supplies those overrides; plain CMake builds outside that setup still resolve the declared tags.
+The source does not vendor either dependency. A clean build therefore needs GitHub access unless an agent supplies CMake `FETCHCONTENT_SOURCE_DIR_*` overrides. The cloud setup clones and verifies the exact audited commits, then supplies those overrides; direct CMake also pins and checks source manifests with Python 3.9+.
 
 The Godot runtime is 4.7 while `godot-cpp` is pinned to 4.5. The extension declares `compatibility_minimum = "4.5"`; this combination builds and runs on the Windows workstation. It is a deliberate version skew to preserve unless separately reviewed.
 
@@ -121,7 +123,7 @@ No attachment under `.codex-remote-attachments` is referenced by the application
 | Native core unit executable | **Expected, but baseline currently unhealthy** | Windows execution currently terminates with `0xC00000FD` (stack overflow). Linux result is unknown. |
 | Offline WAV renderer | **Expected; not Linux-tested** | Standard C++ file I/O only. |
 | Godot GDExtension compilation | **Expected; not Linux-tested** | CMake has a non-MSVC branch and no host-specific source, but runtime manifest is incomplete. |
-| Godot project and GDScript tests | **Blocked on Linux** | `chord_lover.gdextension` has Windows and Android libraries only; no `linux.debug.x86_64` or `linux.release.x86_64` entry. |
+| Full Godot project and extension tests | **Blocked on Linux** | `chord_lover.gdextension` has Windows and Android libraries only; no `linux.debug.x86_64` or `linux.release.x86_64` entry. |
 | Android ARM64 native library | **Expected; not Linux-tested** | NDK CMake flow is platform-neutral; Windows cross-build succeeds. |
 | Android APK export | **Not claimed cloud-compatible** | Linux Godot cannot load/register `ChordSynthStream` until the Linux GDExtension entry/path is supplied. Release signing is also absent. |
 | Windows desktop DLL and full Godot tests | **Local Windows only** | Requires MSVC and checked-out ignored DLL output. |
@@ -151,9 +153,9 @@ GitHub access is required for repository checkout. The current remote is the pub
 
 ## Missing or incomplete configuration
 
-1. **No Linux GDExtension library mapping.** This blocks Linux Godot execution and GDScript tests.
-2. **No Linux/CI test runner.** Only a Windows Android helper exists.
-3. **No repository dependency lockfile or container image.** CMake uses a movable `godot-cpp` 4.5 branch and an Oboe tag. The cloud setup compensates by verifying the exact audited commits; plain CMake builds can still drift with the branch.
+1. **No Linux GDExtension library mapping.** This blocks extension integration, smoke and recordings. The rootless script subset runs.
+2. **Partial Linux runner.** The rootless audit covers a subset. Production CI remains pending.
+3. **No repository dependency lockfile or container image.** CMake pins both commits. Host SDK and system package revisions still need per-run evidence.
 4. **Android target selection is implicit.** `min_sdk` and `target_sdk` are blank in `export_presets.cfg`. The audited APK used compile/target SDK 36 and minimum SDK 24 because SDK 36 was newest locally.
 5. **No release signing configuration.** Debug APK export works; a production release requires a separately managed keystore and credentials. Never commit them.
 6. **No iOS toolchain/export configuration.** Android is the only mobile export currently defined.

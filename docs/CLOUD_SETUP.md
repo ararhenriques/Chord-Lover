@@ -4,22 +4,18 @@ This guide configures a reusable Linux x86_64 Codex Cloud environment for native
 
 ## Rootless cloud audit
 
-For audit tasks set the install script to `bash scripts/cloud-setup.sh --audit`.
-Use the same command to repeat verification. Skip the full installer and its
-start skill below. No package installation, network download, profile update
-or Android setup is required.
+Follow [Phase 7.2 preflight](infrastructure/ENVIRONMENT_PROVENANCE.md) to fetch
+and identify the target, then run `bash scripts/cloud-setup.sh --audit`.
+This requires read access to origin for identity checks. It installs nothing.
+Use a clean private Linux x86_64 checkout with Bash, Git, GNU tar and coreutils,
+G++ with C++17, GNU ar, Python 3.9+ and Godot 4.7 on PATH. Each run prints
+the private run.json path under /tmp. Keep only reviewed non-sensitive evidence.
+See the [capability matrix](infrastructure/ENVIRONMENT_CAPABILITY_MATRIX.md)
+for exact coverage and outstanding checks.
 
-Use a Linux image with Bash, Git, GNU tar and coreutils, G++ with C++17,
-GNU ar, Python 3 and Godot 4.7 on PATH. Each run prints tool versions and
-extracts the committed native and Godot sources at HEAD into a fresh
-directory under /tmp. Uncommitted application changes are excluded.
-The directory retains build outputs, demo.wav and test logs for inspection.
-
-A successful audit requires the native tests, a non-silent stereo 48 kHz
-16-bit WAV and passing gesture, icon and sound designer tests. Godot can
-log Linux extension loading errors. Smoke and recording tests require
-that extension and are explicitly skipped. This audit does not verify
-the full application or Android builds.
+Full provisioning below requires separate authority and disposable paths for
+the profile, SDK, templates, caches and project. Use a fresh project per full
+build. Existing build outputs and dirty source caches stop setup.
 
 ## Before creating the full build environment
 
