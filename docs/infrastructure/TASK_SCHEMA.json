@@ -1,0 +1,794 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ararhenriques/Chord-Lover/blob/main/docs/infrastructure/TASK_SCHEMA.json",
+  "title": "Chord Lover canonical task record",
+  "description": "Phase 7.3 preparatory schema for the authorized JSON block in a GitHub Issue. Validation does not authorize live coordination.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "repository",
+    "id",
+    "revision",
+    "taskType",
+    "objective",
+    "description",
+    "workstream",
+    "milestone",
+    "priority",
+    "requirements",
+    "decisions",
+    "phaseAuthority",
+    "dependsOn",
+    "role",
+    "claimant",
+    "reviewer",
+    "verifier",
+    "responsibilities",
+    "status",
+    "scope",
+    "exclusions",
+    "paths",
+    "resources",
+    "base",
+    "candidate",
+    "criteria",
+    "checks",
+    "deliverables",
+    "questions",
+    "implementation",
+    "reviews",
+    "evidence",
+    "coordination",
+    "latestTransition",
+    "block",
+    "reopen",
+    "cancellation",
+    "completion"
+  ],
+  "properties": {
+    "schema": {
+      "const": 1,
+      "description": "Integer format version. Change only through a reviewed schema revision."
+    },
+    "repository": {
+      "const": "ararhenriques/Chord-Lover"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^CL-[1-9][0-9]*$",
+      "description": "Immutable CL-<original GitHub Issue number>."
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Monotonically increasing authorized Issue-body revision."
+    },
+    "taskType": {
+      "enum": [
+        "feature",
+        "defect",
+        "infrastructure",
+        "research",
+        "review",
+        "verification",
+        "owner-decision"
+      ]
+    },
+    "objective": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 240
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "workstream": {
+      "type": "string",
+      "pattern": "^(WS0[1-8]|INFRA)$"
+    },
+    "milestone": {
+      "type": "string",
+      "pattern": "^(M[0-6]|PHASE-7\\.[1-7]|UNSCHEDULED)$"
+    },
+    "priority": {
+      "enum": ["P0", "P1", "P2", "P3", "P4"]
+    },
+    "requirements": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/authorityReference" },
+      "uniqueItems": true
+    },
+    "decisions": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/authorityReference" },
+      "uniqueItems": true
+    },
+    "phaseAuthority": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/authorityReference" },
+      "uniqueItems": true
+    },
+    "dependsOn": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/dependencyPin" }
+    },
+    "role": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Capability or agent role required to claim implementation."
+    },
+    "claimant": {
+      "oneOf": [
+        { "$ref": "#/$defs/actor" },
+        { "type": "null" }
+      ]
+    },
+    "reviewer": {
+      "oneOf": [
+        { "$ref": "#/$defs/actor" },
+        { "type": "null" }
+      ]
+    },
+    "verifier": {
+      "oneOf": [
+        { "$ref": "#/$defs/actor" },
+        { "type": "null" }
+      ]
+    },
+    "responsibilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["coordination", "implementation", "review", "verification", "merge"],
+      "properties": {
+        "coordination": { "$ref": "#/$defs/responsibility" },
+        "implementation": { "$ref": "#/$defs/responsibility" },
+        "review": { "$ref": "#/$defs/responsibility" },
+        "verification": { "$ref": "#/$defs/responsibility" },
+        "merge": { "$ref": "#/$defs/responsibility" }
+      }
+    },
+    "status": {
+      "$ref": "#/$defs/status"
+    },
+    "scope": {
+      "type": "string",
+      "minLength": 1
+    },
+    "exclusions": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 },
+      "uniqueItems": true
+    },
+    "paths": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 },
+      "uniqueItems": true
+    },
+    "resources": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/resourceReservation" }
+    },
+    "base": {
+      "$ref": "#/$defs/commitSha"
+    },
+    "candidate": {
+      "oneOf": [
+        { "$ref": "#/$defs/candidate" },
+        { "type": "null" }
+      ]
+    },
+    "criteria": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/criterion" }
+    },
+    "checks": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/check" }
+    },
+    "deliverables": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/deliverable" }
+    },
+    "questions": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/question" }
+    },
+    "implementation": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/implementationRecord" }
+    },
+    "reviews": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/reviewRecord" }
+    },
+    "evidence": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/evidenceRecord" }
+    },
+    "coordination": {
+      "$ref": "#/$defs/coordination"
+    },
+    "latestTransition": {
+      "$ref": "#/$defs/transition"
+    },
+    "block": {
+      "oneOf": [
+        { "$ref": "#/$defs/blockRecord" },
+        { "type": "null" }
+      ]
+    },
+    "reopen": {
+      "oneOf": [
+        { "$ref": "#/$defs/reopenRecord" },
+        { "type": "null" }
+      ]
+    },
+    "cancellation": {
+      "oneOf": [
+        { "$ref": "#/$defs/cancellationRecord" },
+        { "type": "null" }
+      ]
+    },
+    "completion": {
+      "oneOf": [
+        { "$ref": "#/$defs/completionRecord" },
+        { "type": "null" }
+      ]
+    }
+  },
+  "anyOf": [
+    {
+      "properties": {
+        "requirements": { "minItems": 1 }
+      }
+    },
+    {
+      "properties": {
+        "phaseAuthority": { "minItems": 1 }
+      }
+    }
+  ],
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "const": "blocked" } }, "required": ["status"] },
+      "then": { "properties": { "block": { "$ref": "#/$defs/blockRecord" } } }
+    },
+    {
+      "if": { "properties": { "status": { "const": "reopened" } }, "required": ["status"] },
+      "then": { "properties": { "reopen": { "$ref": "#/$defs/reopenRecord" } } }
+    },
+    {
+      "if": { "properties": { "status": { "const": "cancelled" } }, "required": ["status"] },
+      "then": { "properties": { "cancellation": { "$ref": "#/$defs/cancellationRecord" } } }
+    },
+    {
+      "if": { "properties": { "status": { "const": "done" } }, "required": ["status"] },
+      "then": { "properties": { "completion": { "$ref": "#/$defs/completionRecord" } } }
+    }
+  ],
+  "$defs": {
+    "status": {
+      "enum": [
+        "intake",
+        "ready",
+        "claimed",
+        "active",
+        "review",
+        "verification",
+        "merged-awaiting-verification",
+        "done",
+        "blocked",
+        "reopened",
+        "cancelled"
+      ]
+    },
+    "commitSha": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{40}$"
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[a-f0-9]{64}$"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "reference": {
+      "type": "string",
+      "minLength": 1
+    },
+    "authorityReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "uri", "applicability"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "uri": { "$ref": "#/$defs/reference" },
+        "revision": { "type": ["string", "integer", "null"] },
+        "applicability": { "type": "string", "minLength": 1 }
+      }
+    },
+    "actor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "role", "sessionId"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "role": { "type": "string", "minLength": 1 },
+        "sessionId": { "type": ["string", "null"], "minLength": 1 }
+      }
+    },
+    "responsibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["role", "actor", "duties"],
+      "properties": {
+        "role": { "type": "string", "minLength": 1 },
+        "actor": {
+          "oneOf": [
+            { "$ref": "#/$defs/actor" },
+            { "type": "null" }
+          ]
+        },
+        "duties": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        }
+      }
+    },
+    "resourceReservation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "mode", "reason"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "mode": { "enum": ["exclusive", "serialized", "read-only"] },
+        "reason": { "type": "string", "minLength": 1 }
+      }
+    },
+    "dispositionPin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version", "digest", "reference"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "version": { "type": "integer", "minimum": 1 },
+        "digest": { "$ref": "#/$defs/digest" },
+        "reference": { "$ref": "#/$defs/reference" }
+      }
+    },
+    "dependencyPin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "repository",
+        "taskId",
+        "doneRevision",
+        "integratedCommit",
+        "checklistDigest",
+        "disposition",
+        "manifestDigests",
+        "approvalReferences"
+      ],
+      "properties": {
+        "repository": { "const": "ararhenriques/Chord-Lover" },
+        "taskId": { "type": "string", "pattern": "^CL-[1-9][0-9]*$" },
+        "doneRevision": { "type": "integer", "minimum": 1 },
+        "integratedCommit": { "$ref": "#/$defs/commitSha" },
+        "checklistDigest": { "$ref": "#/$defs/digest" },
+        "disposition": { "$ref": "#/$defs/dispositionPin" },
+        "manifestDigests": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/digest" },
+          "uniqueItems": true
+        },
+        "approvalReferences": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/reference" },
+          "uniqueItems": true
+        }
+      }
+    },
+    "candidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "checklistDigest", "sourceCommit", "treeCommit", "target", "dependencySnapshotDigest"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "checklistDigest": { "$ref": "#/$defs/digest" },
+        "sourceCommit": { "$ref": "#/$defs/commitSha" },
+        "treeCommit": { "$ref": "#/$defs/commitSha" },
+        "target": { "type": "string", "minLength": 1 },
+        "dependencySnapshotDigest": { "$ref": "#/$defs/digest" }
+      }
+    },
+    "criterion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "statement", "expected", "authorityRefs", "requiredLanes", "negativeControls"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "statement": { "type": "string", "minLength": 1 },
+        "expected": { "type": "string", "minLength": 1 },
+        "authorityRefs": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        },
+        "requiredLanes": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        },
+        "negativeControls": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        }
+      }
+    },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "criterionIds", "lane", "procedure", "expected", "mandatory", "status", "runIds", "evidenceRefs", "reason"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "criterionIds": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        },
+        "lane": { "type": "string", "minLength": 1 },
+        "procedure": { "type": "string", "minLength": 1 },
+        "expected": { "type": "string", "minLength": 1 },
+        "mandatory": { "type": "boolean" },
+        "status": { "enum": ["planned", "passed", "failed", "skipped", "blocked"] },
+        "runIds": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/reference" },
+          "uniqueItems": true
+        },
+        "reason": { "type": ["string", "null"] }
+      }
+    },
+    "deliverable": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "description", "pathOrReference", "required", "status"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "description": { "type": "string", "minLength": 1 },
+        "pathOrReference": { "$ref": "#/$defs/reference" },
+        "required": { "type": "boolean" },
+        "status": { "enum": ["planned", "delivered", "accepted", "rejected", "withdrawn"] }
+      }
+    },
+    "question": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "question", "decisionOwner", "due", "blocking", "status", "resolutionRef"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "question": { "type": "string", "minLength": 1 },
+        "decisionOwner": { "$ref": "#/$defs/actor" },
+        "due": { "type": "string", "minLength": 1 },
+        "blocking": { "type": "boolean" },
+        "status": { "enum": ["open", "answered", "deferred", "withdrawn"] },
+        "resolutionRef": { "type": ["string", "null"] }
+      }
+    },
+    "implementationRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "branch", "commits", "pullRequest", "sourceCommit", "treeCommit", "status", "notes"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "branch": { "type": "string", "minLength": 1 },
+        "commits": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/commitSha" },
+          "uniqueItems": true
+        },
+        "pullRequest": { "type": ["string", "null"] },
+        "sourceCommit": { "$ref": "#/$defs/commitSha" },
+        "treeCommit": {
+          "oneOf": [
+            { "$ref": "#/$defs/commitSha" },
+            { "type": "null" }
+          ]
+        },
+        "status": { "enum": ["proposed", "committed", "integrated", "superseded"] },
+        "notes": { "type": "string" }
+      }
+    },
+    "reviewRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "actor", "candidateId", "outcome", "findingRefs", "approvalDigest", "reference"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "actor": { "$ref": "#/$defs/actor" },
+        "candidateId": { "type": "string", "minLength": 1 },
+        "outcome": { "enum": ["pending", "pass", "pass-with-findings", "fail", "withdrawn"] },
+        "findingRefs": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/reference" },
+          "uniqueItems": true
+        },
+        "approvalDigest": {
+          "oneOf": [
+            { "$ref": "#/$defs/digest" },
+            { "type": "null" }
+          ]
+        },
+        "reference": { "$ref": "#/$defs/reference" }
+      }
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "digest", "reference", "custodian", "retention"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "digest": { "$ref": "#/$defs/digest" },
+        "reference": { "$ref": "#/$defs/reference" },
+        "custodian": { "type": "string", "minLength": 1 },
+        "retention": { "type": "string", "minLength": 1 }
+      }
+    },
+    "evidenceRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["runId", "kind", "candidateId", "checkIds", "result", "observedAt", "operator", "sourceSha", "artifacts", "references", "limitations"],
+      "properties": {
+        "runId": { "type": "string", "minLength": 1 },
+        "kind": { "type": "string", "minLength": 1 },
+        "candidateId": { "type": "string", "minLength": 1 },
+        "checkIds": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        },
+        "result": { "enum": ["pass", "fail", "skipped", "blocked"] },
+        "observedAt": { "$ref": "#/$defs/timestamp" },
+        "operator": { "$ref": "#/$defs/actor" },
+        "sourceSha": { "$ref": "#/$defs/commitSha" },
+        "artifacts": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/artifact" }
+        },
+        "references": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/reference" },
+          "uniqueItems": true
+        },
+        "limitations": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        }
+      }
+    },
+    "issueIdentity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["number", "nodeId", "url", "bodyDigest"],
+      "properties": {
+        "number": { "type": "integer", "minimum": 1 },
+        "nodeId": { "type": "string", "minLength": 1 },
+        "url": { "type": "string", "format": "uri" },
+        "bodyDigest": { "$ref": "#/$defs/digest" }
+      }
+    },
+    "term": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["number", "sessionId", "coordinator", "startsAt", "endsAt", "previousClosureRef", "historyTip"],
+      "properties": {
+        "number": { "type": "integer", "minimum": 1 },
+        "sessionId": { "type": "string", "minLength": 1 },
+        "coordinator": { "$ref": "#/$defs/actor" },
+        "startsAt": { "$ref": "#/$defs/timestamp" },
+        "endsAt": { "$ref": "#/$defs/timestamp" },
+        "previousClosureRef": { "type": ["string", "null"] },
+        "historyTip": { "$ref": "#/$defs/digest" }
+      }
+    },
+    "operation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "intentRef", "predecessorReceiptHash", "expectedDigest", "reason", "state"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "intentRef": { "$ref": "#/$defs/reference" },
+        "predecessorReceiptHash": {
+          "oneOf": [
+            { "$ref": "#/$defs/digest" },
+            { "type": "null" }
+          ]
+        },
+        "expectedDigest": { "$ref": "#/$defs/digest" },
+        "reason": { "type": "string", "minLength": 1 },
+        "state": { "enum": ["pending", "confirmed", "rejected"] }
+      }
+    },
+    "grant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "workerSession", "dispatchRevision", "scopeDigest", "issuedAt", "expiresAt", "status", "carriedByRevision"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "workerSession": { "type": "string", "minLength": 1 },
+        "dispatchRevision": { "type": "integer", "minimum": 1 },
+        "scopeDigest": { "$ref": "#/$defs/digest" },
+        "issuedAt": { "$ref": "#/$defs/timestamp" },
+        "expiresAt": { "$ref": "#/$defs/timestamp" },
+        "status": { "enum": ["proposed", "active", "withdrawn", "expired", "spent"] },
+        "carriedByRevision": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "receipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reference", "digest", "revision", "confirmedAt"],
+      "properties": {
+        "reference": { "$ref": "#/$defs/reference" },
+        "digest": { "$ref": "#/$defs/digest" },
+        "revision": { "type": "integer", "minimum": 1 },
+        "confirmedAt": { "$ref": "#/$defs/timestamp" }
+      }
+    },
+    "coordination": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issue", "term", "operation", "grant", "lastReceipt"],
+      "properties": {
+        "issue": { "$ref": "#/$defs/issueIdentity" },
+        "term": { "$ref": "#/$defs/term" },
+        "operation": { "$ref": "#/$defs/operation" },
+        "grant": {
+          "oneOf": [
+            { "$ref": "#/$defs/grant" },
+            { "type": "null" }
+          ]
+        },
+        "lastReceipt": { "$ref": "#/$defs/receipt" }
+      }
+    },
+    "transition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to", "actor", "at", "reason", "documentationRefs", "receiptRef"],
+      "properties": {
+        "from": {
+          "oneOf": [
+            { "$ref": "#/$defs/status" },
+            { "type": "null" }
+          ]
+        },
+        "to": { "$ref": "#/$defs/status" },
+        "actor": { "$ref": "#/$defs/actor" },
+        "at": { "$ref": "#/$defs/timestamp" },
+        "reason": { "type": "string", "minLength": 1 },
+        "documentationRefs": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/reference" },
+          "uniqueItems": true
+        },
+        "receiptRef": { "$ref": "#/$defs/reference" }
+      }
+    },
+    "blockRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reason", "responsibleParty", "restartCondition", "previousStatus", "affectedTaskIds", "evidenceRefs"],
+      "properties": {
+        "reason": { "type": "string", "minLength": 1 },
+        "responsibleParty": { "$ref": "#/$defs/actor" },
+        "restartCondition": { "type": "string", "minLength": 1 },
+        "previousStatus": { "$ref": "#/$defs/status" },
+        "affectedTaskIds": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^CL-[1-9][0-9]*$" },
+          "uniqueItems": true
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/reference" },
+          "uniqueItems": true
+        }
+      }
+    },
+    "reopenRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cause", "invalidatedBundleRefs", "directImpacts", "indirectImpacts", "descendantAcknowledgements", "requiredRepeats"],
+      "properties": {
+        "cause": { "type": "string", "minLength": 1 },
+        "invalidatedBundleRefs": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/reference" },
+          "uniqueItems": true
+        },
+        "directImpacts": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        },
+        "indirectImpacts": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        },
+        "descendantAcknowledgements": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/reference" },
+          "uniqueItems": true
+        },
+        "requiredRepeats": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        }
+      }
+    },
+    "cancellationRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["authorityRef", "reason", "impactReviewRef", "grantDisposition", "resourceDisposition"],
+      "properties": {
+        "authorityRef": { "$ref": "#/$defs/reference" },
+        "reason": { "type": "string", "minLength": 1 },
+        "impactReviewRef": { "$ref": "#/$defs/reference" },
+        "grantDisposition": { "type": "string", "minLength": 1 },
+        "resourceDisposition": { "type": "string", "minLength": 1 }
+      }
+    },
+    "completionRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["completedRevision", "integratedCommit", "finalTree", "checklistDigest", "disposition", "evidenceRefs", "coordinationAttestationRef", "completedAt"],
+      "properties": {
+        "completedRevision": { "type": "integer", "minimum": 1 },
+        "integratedCommit": { "$ref": "#/$defs/commitSha" },
+        "finalTree": { "$ref": "#/$defs/commitSha" },
+        "checklistDigest": { "$ref": "#/$defs/digest" },
+        "disposition": { "$ref": "#/$defs/dispositionPin" },
+        "evidenceRefs": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/reference" },
+          "uniqueItems": true
+        },
+        "coordinationAttestationRef": { "$ref": "#/$defs/reference" },
+        "completedAt": { "$ref": "#/$defs/timestamp" }
+      }
+    }
+  }
+}
