@@ -1,1 +1,0 @@
-Synthetic fixture for G2 branch protection verification.
