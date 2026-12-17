@@ -1,14 +1,17 @@
 """Evidence checks for the reviewed Linux x86_64 lane."""
 import hashlib
 import io
+import json
+import os
 from pathlib import Path
 import re
 import shlex
 import shutil
 import subprocess
+import tempfile
 import wave
 
-from provenance import digest, manifest
+from provenance import ROOT, digest, git, manifest, source
 
 # Changes to the compiler or engine need a reviewed replay of the fixtures.
 TOOL_HASHES = {
@@ -34,6 +37,90 @@ RULES.update({"core_tests.d": ("core_tests", "../native/tests/core_tests.cpp"),
               "render_demo.d": ("render_demo", "../native/tools/render_demo.cpp")})
 
 
+# Acceptance is fixed independently of the runner's dispatch loop.
+PLAN = ["preflight", "snapshot", "compile", "archive", "link-tests", "native",
+        "link-demo", "inputs", "render", "wav", "import", "gesture", "icon", "sound_designer",
+        "artifacts", "smoke", "recordings"]
+BUILD_STEPS = ("compile", "archive", "link-tests", "link-demo")
+UNITS = {"compile": tuple(s + ".d" for s in CORE),
+         "link-tests": ("core_tests.d",), "link-demo": ("render_demo.d",)}
+CONSUMES = {"archive": tuple(s + ".o" for s in CORE), "link-tests": ("core.a",),
+            "link-demo": ("core.a",), "native": ("core_tests",), "render": ("render_demo",)}
+PRODUCTS = {step: tuple(path for dep in deps for path in (dep, RULES[dep][0]))
+            for step, deps in UNITS.items()}
+PRODUCTS.update({"archive": ("core.a",), "render": ("demo.wav",), "icon": (PREVIEW,)})
+MARKERS = {"native": "All chord_lover core tests passed.",
+           "render": "Rendered C major 1-5-6-4 progression to demo.wav",
+           **{name: f"Chord Lover {label} passed." for name, label in SUITES.items()}}
+INTERNAL = {"preflight": "clean verified revision and required tools",
+            "snapshot": "exact native and godot manifests",
+            "inputs": "compiler inputs and reproducible outputs match the producing steps",
+            "wav": "240000 non-silent stereo frames, 48 kHz PCM16",
+            "artifacts": "validated WAV, logs, inputs and retained SHA-256 manifests"}
+SKIP = dict(status="SKIPPED", reason="no Linux mapping", expected="Windows integration")
+
+
+def command(name, build, info):
+    flags = ["g++", *FLAGS, f"-fdebug-prefix-map={build}=.", "-MD"]
+    godot = ["godot", "--headless", "--path", "../godot"]
+    args = {
+        "compile": flags + ["-c", *(RULES[d][1] for d in UNITS["compile"])],
+        "archive": ["ar", "rcsD", "core.a", *CONSUMES["archive"]],
+        "link-tests": flags + [RULES["core_tests.d"][1], "core.a", "-o", "core_tests"],
+        "native": ["./core_tests"],
+        "link-demo": flags + [RULES["render_demo.d"][1], "core.a", "-o", "render_demo"],
+        "render": ["./render_demo", "demo.wav"],
+        "import": godot + ["--editor", "--import"],
+        **{s: godot + ["--verbose", "--script", f"res://tests/{s}_test.gd"] for s in SUITES},
+    }[name]
+    seconds = 90 if args[0] == "godot" else 60 if name == "render" else 120
+    executable = args[0] if args[0].startswith("./") else tool(info, args[0])
+    return [tool(info, "timeout"), "--kill-after=2s", str(seconds), executable, *args[1:]]
+
+
+def expectation(name):
+    if name in INTERNAL:
+        return INTERNAL[name]
+    engine = name == "import" or name in SUITES
+    return ("exit 0" + (" without unexpected errors" if engine else "")
+            + (" and " + MARKERS[name] if name in MARKERS else ""))
+
+
+EXT = "res://addons/chord_lover/chord_lover.gdextension"
+KNOWN = {
+    f"ERROR: Error loading extension: '{EXT}'.",
+    f"ERROR: GDExtension dynamic library not found: '{EXT}'.",
+    "ERROR: No GDExtension library found for current OS and architecture "
+    f"(linux.x86_64) in configuration file: {EXT}",
+}
+def check_output(code, output, marker=None, engine=False):
+    if code:
+        raise ValueError(f"exit {code}")
+    if engine:
+        for line in output.splitlines():
+            line = re.sub(r"\x1b\[[0-9;]*m", "", line).strip()
+            diagnostic = re.sub(r"\b0 errors?\b", "", line, flags=re.I)
+            if line not in KNOWN and re.search(
+                    r"\b(errors?|fatal|exception|crash(?:ed)?|failed|assertion|aborted|abort|"
+                    r"segmentation fault|core dumped|sig(?:abrt|segv|bus|ill|fpe|kill)|"
+                    r"bus error|illegal instruction|stack overflow|killed|caught signal)\b",
+                    diagnostic, re.I):
+                raise ValueError(line)
+    if marker and marker not in output.splitlines():
+        raise ValueError(f"missing {marker}")
+
+
+def require(info):
+    for name in ("git", "g++", "ar", "python3", "godot", "timeout", "tar"):
+        if not info["tools"][name]:
+            raise FileNotFoundError(name)
+        tool(info, name)
+    if info["tools"]["godot"]["version"] != ENGINE:
+        raise ValueError(f"Godot {ENGINE} required")
+    if info["capabilities"]["linux_mapping"]:
+        raise ValueError("review Linux integration coverage before skipping")
+
+
 def tool(info, name):
     saved = info["tools"][name]
     path = Path(shutil.which(name) or "").resolve()
@@ -49,13 +136,12 @@ def regular(path):
     return path
 
 
-def verify_rules(build, info):
-    if {p.name for p in build.glob("*.d")} != RULES.keys():
-        raise ValueError("missing or unexpected dependency records")
+def read_rules(build, info, filenames):
     compiler = tool(info, "g++")
     inputs = {"local": {}, "system": {}, "generated": {}}
     records = {}
-    for filename, (target, source) in RULES.items():
+    for filename in filenames:
+        target, source = RULES[filename]
         raw = regular(build / filename).read_text()
         lines = raw.replace(chr(92) + "\n", " ").splitlines()
         if len(lines) != 1 or not lines[0].startswith(target + ": "):
@@ -84,6 +170,35 @@ def verify_rules(build, info):
         records[filename] = dict(target=target, source=source, inputs=names, replay=cmd,
                                  sha256=digest(build / filename), output_sha256=digest(regular(build / target)))
     return inputs, records
+
+
+def hashes(build, names):
+    return {name: digest(regular(build / name)) for name in names}
+
+
+def verify_rules(build, info):
+    if {p.name for p in build.glob("*.d")} != RULES.keys():
+        raise ValueError("missing or unexpected dependency records")
+    inputs, rules = read_rules(build, info, RULES)
+    # Rebuild only from the verified native snapshot. Never use a retained
+    # object, archive, executable, or command line as a replay input.
+    with tempfile.TemporaryDirectory(prefix="chord-rebuild.") as temp:
+        replay = Path(temp) / "build"
+        replay.mkdir()
+        native = Path(temp) / "native"
+        shutil.copytree(build.parent / "native", native, symlinks=True)
+        if manifest(native) != snapshot_files(info, "native"):
+            raise ValueError("changed native snapshot")
+        for step in BUILD_STEPS:
+            subprocess.run(command(step, replay, info), cwd=replay, check=True, timeout=125)
+            if hashes(replay, PRODUCTS[step]) != hashes(build, PRODUCTS[step]):
+                raise ValueError(f"independent rebuild mismatch at {step}")
+    return inputs, rules
+
+
+def snapshot_files(info, folder):
+    prefix = folder + "/"
+    return {k[len(prefix):]: v for k, v in info["files"].items() if k.startswith(prefix)}
 
 
 def check_engine(name, output, work, info):
@@ -125,22 +240,102 @@ def pcm(path):
     return hashlib.sha256(raw).hexdigest()
 
 
+def read_record(path):
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError(f"duplicate evidence key {key}")
+            result[key] = value
+        return result
+    return json.loads(regular(path).read_text(), object_pairs_hook=unique)
+
+
+def validate_log(name, code, output, build, info):
+    engine = name == "import" or name in SUITES
+    check_output(code, output, MARKERS.get(name), engine)
+    if engine:
+        check_engine(name, output, build.parent, info)
+
+
 def check_retained(record, build):
+    checks = record["checks"]
+    info = record["environment"]
+    if record.get("state") != "complete" or list(checks) != PLAN:
+        raise ValueError("incomplete audit or unexpected checks")
+    original = Path(record["build_directory"])
+    if not original.is_absolute() or original.name != "build":
+        raise ValueError("invalid execution directory")
     artifacts = record["artifacts"]
-    expected = {"demo.wav": record["checks"]["wav"]["sha256"], PREVIEW: PNG_SHA256}
-    for name, item in record["checks"].items():
-        if "command" in item:
-            expected[name + ".log"] = item["log_sha256"]
-    for filename, rule in record["rules"].items():
-        expected[filename] = rule["sha256"]
-        expected[rule["target"]] = rule["output_sha256"]
-    for name, value in expected.items():
-        if artifacts.get(name) != value or digest(regular(build / name)) != value:
-            raise ValueError(f"artifact mismatch {name}")
-    for name, value in IMPORTS.items():
-        if record["generated"].get(name) != value:
-            raise ValueError(f"import mismatch {name}")
-    if manifest(build) != artifacts:
-        raise ValueError("changed build artifacts")
-    if manifest(build.parent / "godot/.godot") != record["generated"]:
+    expected = {}
+    for name in PLAN:
+        item = checks[name]
+        if name in ("smoke", "recordings"):
+            if item != SKIP or info["capabilities"]["linux_mapping"] is not False:
+                raise ValueError(f"invalid skip {name}")
+            continue
+        row = dict(status="PASS", reason="matched", expected=expectation(name))
+        if name == "wav":
+            row["sha256"] = pcm(build / "demo.wav")
+            if row["sha256"] != expected["demo.wav"]:
+                raise ValueError("WAV changed since render")
+        if name not in INTERNAL:
+            log = name + ".log"
+            row["command"] = command(name, original, info)
+            row["exit"] = 0
+            if type(item.get("exit")) is not int or item["exit"] != 0:
+                raise ValueError(f"missing or unsuccessful exit for {name}")
+            row["log_sha256"] = digest(regular(build / log))
+            expected[log] = row["log_sha256"]
+            if name in CONSUMES:
+                row["consumed"] = {key: expected[key] for key in CONSUMES[name]}
+            if name in PRODUCTS:
+                row["produced"] = hashes(build, PRODUCTS[name])
+                expected.update(row["produced"])
+            validate_log(name, item["exit"], (build / log).read_text(errors="replace"), build, info)
+        if item != row:
+            raise ValueError(f"invalid execution record for {name}")
+    if expected != artifacts or manifest(build) != artifacts:
+        raise ValueError("unexpected, missing or changed build artifacts")
+    if artifacts[PREVIEW] != PNG_SHA256:
+        raise ValueError("unexpected preview")
+
+    require(info)
+    if info["uid"] == 0 or info["arch"] != "x86_64" or not info["system"].startswith("Linux"):
+        raise ValueError("wrong audit profile")
+    identity = {}
+    target = info["target"].removeprefix("refs/heads/")
+    source(identity, target=os.getenv("CHORD_TARGET", target),
+           candidate=os.getenv("CHORD_CANDIDATE", git(ROOT, "rev-parse", "HEAD")),
+           base=os.getenv("CHORD_BASE", info["fetched"]))
+    for key in ("repository", "target", "fetched", "advertised", "head", "tree", "files",
+                "manifest_sha256", "changes"):
+        if identity[key] != info[key]:
+            raise ValueError(f"source evidence mismatch: {key}")
+
+    generated = manifest(build.parent / "godot/.godot")
+    if generated != record["generated"]:
         raise ValueError("changed Godot artifacts")
+    for folder in ("native", "godot"):
+        files = snapshot_files(info, folder)
+        if folder == "godot":
+            files.update({".godot/" + k: v for k, v in generated.items()})
+        if manifest(build.parent / folder) != files:
+            raise ValueError(f"changed snapshot {folder}")
+    inputs, rules = verify_rules(build, info)
+    if inputs != record["compiler_inputs"] or rules != record["rules"]:
+        raise ValueError("compiler evidence differs from the producing steps")
+
+
+def read_audit(path):
+    record = read_record(path)
+    if regular(path.with_name("run.sha256")).read_text() != digest(path) + "\n":
+        raise ValueError("audit receipt mismatch")
+    check_retained(record, path.parent / "build")
+    return record
+
+
+if __name__ == "__main__":
+    import sys
+    checked = read_audit(Path(sys.argv[1]).resolve())
+    print("Verified Linux subset", checked["id"], checked["environment"]["head"])

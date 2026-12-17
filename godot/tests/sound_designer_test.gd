@@ -171,16 +171,16 @@ func _initialize() -> void:
         "FX Reset restores only the effect page currently being edited")
     var reverb_mix_slider := designer.parameter_controls["reverb_mix"]["slider"] as HSlider
     designer._begin_fx_slider_audition(reverb_mix_slider)
-    await create_timer(0.16).timeout
-    _check(designer.fx_audition_active and absf(designer.modulate.a - 0.32) < 0.01,
+    var faded := await _await_fade(designer, 0.32, true)
+    _check(faded,
         "holding a non-Filter/EQ FX slider fades the screen")
     _check(designer.mouse_filter == Control.MOUSE_FILTER_IGNORE,
         "FX audition lets a second touch pass through the designer to the keyboard")
     _check(reverb_mix_slider.mouse_filter == Control.MOUSE_FILTER_STOP,
         "the first finger retains exclusive control of its active FX slider")
     designer._end_fx_slider_audition(false)
-    await create_timer(0.16).timeout
-    _check(not designer.fx_audition_active and is_equal_approx(designer.modulate.a, 1.0) and
+    var restored := await _await_fade(designer, 1.0, false)
+    _check(restored and
         designer.mouse_filter == Control.MOUSE_FILTER_STOP,
         "releasing an FX slider restores solid appearance and normal input")
     designer._show_category("CHORUS")
@@ -286,6 +286,28 @@ func _initialize() -> void:
     _check(designer.presets.size() == 3, "saved user preset joins the library")
     designer.queue_free()
     _finish()
+
+# SceneTree timers can expire before the tween processes that frame. Observe
+# both the completed tween and the UI state, on hold and release.
+func _await_fade(designer: SoundDesigner, target: float, active: bool) -> bool:
+    var tween := designer.fx_audition_tween
+    var started := Time.get_ticks_msec()
+    var frames := 0
+    var max_delta := 0.0
+    while Time.get_ticks_msec() - started < 1000 and frames < 240:
+        if tween == null or tween != designer.fx_audition_tween or designer.fx_audition_active != active:
+            break
+        if not tween.is_valid():
+            break
+        await process_frame
+        frames += 1
+        max_delta = maxf(max_delta, root.get_process_delta_time())
+    var elapsed := Time.get_ticks_msec() - started
+    print("FX fade target=%s frames=%d wall_ms=%d max_delta=%f tween_s=%f alpha=%f active=%s" %
+        [target, frames, elapsed, max_delta, tween.get_total_elapsed_time() if tween != null else -1.0,
+        designer.modulate.a, designer.fx_audition_active])
+    return tween != null and tween == designer.fx_audition_tween and not tween.is_valid() and \
+        elapsed < 1000 and designer.fx_audition_active == active and is_equal_approx(designer.modulate.a, target)
 
 func _patch(waveform: int, attack: float, decay: float, sustain: float, release: float) -> Dictionary:
     return {

@@ -4,7 +4,6 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import signal
 import subprocess
@@ -12,47 +11,10 @@ import tempfile
 import time
 import uuid
 
-from audit_checks import (CORE, ENGINE, FLAGS, PREVIEW, SUITES, check_engine,
-                          check_retained, pcm, tool, verify_rules)
+from audit_checks import (CONSUMES, PLAN, PRODUCTS, SKIP, SUITES, UNITS,
+                          check_output, check_retained, command, expectation, hashes, pcm,
+                          read_record, read_rules, require, snapshot_files, validate_log, verify_rules)
 from provenance import ROOT, digest, manifest, preflight
-
-EXT = "res://addons/chord_lover/chord_lover.gdextension"
-KNOWN = {
-    f"ERROR: Error loading extension: '{EXT}'.",
-    f"ERROR: GDExtension dynamic library not found: '{EXT}'.",
-    "ERROR: No GDExtension library found for current OS and architecture "
-    f"(linux.x86_64) in configuration file: {EXT}",
-}
-PLAN = ["preflight", "snapshot", "compile", "archive", "link-tests", "native",
-        "link-demo", "inputs", "render", "wav", "import", *SUITES, "artifacts", "smoke", "recordings"]
-
-
-def check_output(code, output, marker=None, engine=False):
-    if code:
-        raise ValueError(f"exit {code}")
-    if engine:
-        for line in output.splitlines():
-            line = re.sub(r"\x1b\[[0-9;]*m", "", line).strip()
-            diagnostic = re.sub(r"\b0 errors?\b", "", line, flags=re.I)
-            if line not in KNOWN and re.search(
-                    r"\b(errors?|fatal|exception|crash(?:ed)?|failed|assertion|aborted|abort|"
-                    r"segmentation fault|core dumped|sig(?:abrt|segv|bus|ill|fpe|kill)|"
-                    r"bus error|illegal instruction|stack overflow|killed|caught signal)\b",
-                    diagnostic, re.I):
-                raise ValueError(line)
-    if marker and marker not in output.splitlines():
-        raise ValueError(f"missing {marker}")
-
-
-def require(info):
-    for name in ("git", "g++", "ar", "python3", "godot", "timeout", "tar"):
-        if not info["tools"][name]:
-            raise FileNotFoundError(name)
-        tool(info, name)
-    if info["tools"]["godot"]["version"] != ENGINE:
-        raise ValueError(f"Godot {ENGINE} required")
-    if info["capabilities"]["linux_mapping"]:
-        raise ValueError("review Linux integration coverage before skipping")
 
 
 def supervised(cmd, build, log):
@@ -88,9 +50,11 @@ def audit(work):
     checks = {name: dict(status="BLOCKED", reason="not reached", expected="exit 0")
               for name in PLAN}
     for name in ("smoke", "recordings"):
-        checks[name].update(status="SKIPPED", reason="no Linux mapping", expected="Windows integration")
+        checks[name] = SKIP.copy()
     record = dict(id=str(uuid.uuid4()), utc=datetime.now(timezone.utc).isoformat(),
-                  checks=checks, environment={}, artifacts={},
+                  state="incomplete", build_directory=str(work / "build"),
+                  checks=checks, environment={}, artifacts={}, rules={},
+                  compiler_inputs={"local": {}, "system": {}, "generated": {}},
                   missing=["Windows", "Android build/export/device", "human listening", "iOS",
                            "Release and sanitizers"],
                   limitations="Linux subset only. No extension loaded or behavioral baseline.")
@@ -103,9 +67,9 @@ def audit(work):
         tmp.write_text(json.dumps(record, indent=2))
         tmp.replace(work / "run.json")
 
-    def step(name, action, expected):
+    def step(name, action):
         item = checks[name]
-        item.update(expected=expected, reason="interrupted")
+        item.update(expected=expectation(name), reason="interrupted")
         save()
         try:
             action()
@@ -119,29 +83,43 @@ def audit(work):
         finally:
             save()
 
-    def run(name, args, seconds=120, marker=None, engine=False):
+    produced = {}
+
+    def run(name):
         log = build / (name + ".log")
+        item = checks[name]
 
         def execute():
-            executable = args[0] if args[0].startswith("./") else tool(info, args[0])
-            cmd = [tool(info, "timeout"), "--kill-after=2s", str(seconds), executable, *args[1:]]
-            checks[name]["command"] = cmd
-            if name == "icon" and os.path.lexists(build / PREVIEW):
-                raise ValueError("stale preview")
+            cmd = command(name, build, info)
+            item["command"] = cmd
+            if name in CONSUMES:
+                item["consumed"] = hashes(build, CONSUMES[name])
+                if any(produced[path] != value for path, value in item["consumed"].items()):
+                    raise ValueError(f"changed input to {name}")
+            for path in PRODUCTS.get(name, ()):
+                if os.path.lexists(build / path):
+                    raise ValueError(f"stale output {path}")
             save()
             try:
                 code = supervised(cmd, build, log)
-                checks[name]["exit"] = code
+                item["exit"] = code
             finally:
                 if log.is_file():
-                    checks[name]["log_sha256"] = digest(log)
-            output = log.read_text(errors="replace")
-            check_output(code, output, marker, engine)
-            if engine:
-                check_engine(name, output, work, info)
+                    item["log_sha256"] = digest(log)
+            validate_log(name, code, log.read_text(errors="replace"), build, info)
+            if name in PRODUCTS:
+                item["produced"] = hashes(build, PRODUCTS[name])
+                produced.update(item["produced"])
+            if name in UNITS:
+                inputs, rules = read_rules(build, info, UNITS[name])
+                record["rules"].update(rules)
+                for group, values in inputs.items():
+                    saved = record["compiler_inputs"][group]
+                    if any(k in saved and saved[k] != v for k, v in values.items()):
+                        raise ValueError(f"changed compiler input at {name}")
+                    saved.update(values)
 
-        step(name, execute, "exit 0" + (" without unexpected errors" if engine else "")
-             + (" and " + marker if marker else ""))
+        step(name, execute)
 
     def inspect():
         preflight(info)
@@ -153,56 +131,60 @@ def audit(work):
     def snapshot():
         for folder in ("native", "godot"):
             shutil.copytree(ROOT / folder, work / folder, symlinks=True)
-            observed = manifest(work / folder)
-            expected = {k[len(folder)+1:]: v for k, v in info["files"].items()
-                        if k.startswith(folder + "/")}
-            if observed != expected:
+            if manifest(work / folder) != snapshot_files(info, folder):
                 raise ValueError("snapshot mismatch")
 
     def compiler_inputs():
-        record["compiler_inputs"], record["rules"] = verify_rules(build, info)
+        if verify_rules(build, info) != (record["compiler_inputs"], record["rules"]):
+            raise ValueError("changed compiler evidence")
 
     def validate_wav():
         checks["wav"]["sha256"] = pcm(build / "demo.wav")
 
     save()
-    step("preflight", inspect, "clean verified revision and required tools")
-    step("snapshot", snapshot, "exact native and godot manifests")
-    flags = ["g++", *FLAGS, "-MD"]
-    run("compile", flags + ["-c"] + [f"../native/src/{s}.cpp" for s in CORE])
-    run("archive", ["ar", "rcs", "core.a"] + [s + ".o" for s in CORE])
-    run("link-tests", flags + ["../native/tests/core_tests.cpp", "core.a", "-o", "core_tests"])
-    run("native", ["./core_tests"], marker="All chord_lover core tests passed.")
-    run("link-demo", flags + ["../native/tools/render_demo.cpp", "core.a", "-o", "render_demo"])
-    step("inputs", compiler_inputs, "six depfiles, verified local inputs and hashed system headers")
-    run("render", ["./render_demo", "demo.wav"], 60)
-    step("wav", validate_wav, "240000 non-silent stereo frames, 48 kHz PCM16")
-    godot = ["godot", "--headless", "--path", str(work / "godot")]
-    run("import", godot + ["--editor", "--import"], 90, engine=True)
-    for suite, label in SUITES.items():
-        run(suite, godot + ["--verbose", "--script", f"res://tests/{suite}_test.gd"], 90,
-            f"Chord Lover {label} passed.", True)
+    step("preflight", inspect)
+    step("snapshot", snapshot)
+    for name in ("compile", "archive", "link-tests", "native", "link-demo"):
+        run(name)
+    step("inputs", compiler_inputs)
+    run("render")
+    step("wav", validate_wav)
+    run("import")
+    for suite in SUITES:
+        run(suite)
 
     def collect():
         record["artifacts"] = manifest(build)
         record["generated"] = manifest(work / "godot" / ".godot")
 
-        check_retained(record, build)
+    checks["artifacts"].update(expected=expectation("artifacts"), reason="interrupted")
+    save()
+    # Keep the published state incomplete through validation, including SIGKILL.
+    # Publish only the exact document read back and verified from disk.
+    try:
+        collect()
         save()
-        require(info)
-        for folder in ("native", "godot"):
-            for name, value in info["files"].items():
-                if name.startswith(folder + "/") and digest(work / name) != value:
-                    raise ValueError(f"changed snapshot {name}")
-        # Re-read the persisted evidence immediately before granting credit.
-        check_retained(json.loads((work / "run.json").read_text()), build)
-
-    step("artifacts", collect, "validated WAV, logs, inputs and retained SHA-256 manifests")
+        candidate = read_record(work / "run.json")
+        if candidate != record:
+            raise ValueError("persisted audit differs from execution")
+        candidate["checks"]["artifacts"].update(status="PASS", reason="matched")
+        candidate["state"] = "complete"
+        check_retained(candidate, build)
+        pending = work / "pending"
+        pending.write_text(json.dumps(candidate, indent=2))
+        with (work / "run.sha256").open("x") as receipt:
+            receipt.write(digest(pending) + "\n")
+        pending.replace(work / "run.json")
+    except (Exception, KeyboardInterrupt) as exc:
+        record["state"] = "incomplete"
+        record["checks"]["artifacts"].update(status="FAIL", reason=str(exc) or type(exc).__name__)
+        save()
+        raise
+    print("PASS artifacts")
     print("SKIPPED smoke and recordings (no Linux mapping)\nPASS Linux subset")
 
 
-if __name__ == "__main__":
-    work = Path(tempfile.mkdtemp(prefix="chord-audit.", dir="/tmp"))
+def main(work):
     print(work / "run.json", flush=True)
     for key in ("HOME", "TMPDIR", "TMP", "TEMP", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME"):
         (work / key).mkdir()
@@ -213,3 +195,7 @@ if __name__ == "__main__":
         os.environ.pop(key, None)
     signal.signal(signal.SIGTERM, signal.default_int_handler)
     audit(work)
+
+
+if __name__ == "__main__":
+    main(Path(tempfile.mkdtemp(prefix="chord-audit.", dir="/tmp")))
