@@ -1,4 +1,5 @@
 """Run missed-dispatch and interruption controls with the normal audit environment."""
+import json
 import os
 from pathlib import Path
 import signal
@@ -15,6 +16,13 @@ def run_case(case, work):
     if case == "omission":
         cloud_audit.SUITES = dict(cloud_audit.SUITES)
         del cloud_audit.SUITES["sound_designer"]
+    elif case == "altered":
+        def change_staged(path):
+            record = read_record(path)
+            record["checks"]["native"]["exit"] = 7
+            path.write_text(json.dumps(record))
+            return read_record(path)
+        cloud_audit.read_record = change_staged
     else:
         def interrupt(record, build):
             os.kill(os.getpid(), getattr(signal, case))
@@ -24,7 +32,7 @@ def run_case(case, work):
 
 class Completion(unittest.TestCase):
     def test_final_gate(self):
-        for case in ("omission", "SIGTERM", "SIGKILL"):
+        for case in ("omission", "altered", "SIGTERM", "SIGKILL"):
             with self.subTest(case=case):
                 work = Path(tempfile.mkdtemp(prefix=f"chord-{case}."))
                 print("Retained", work, flush=True)

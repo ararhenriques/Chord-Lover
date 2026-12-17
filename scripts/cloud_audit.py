@@ -156,27 +156,27 @@ def audit(work):
     for suite in SUITES:
         run(suite)
 
-    def collect():
-        record["artifacts"] = manifest(build)
-        record["generated"] = manifest(work / "godot" / ".godot")
-
     checks["artifacts"].update(expected=expectation("artifacts"), reason="interrupted")
     save()
     # Keep the published state incomplete through validation, including SIGKILL.
     # Publish only the exact document read back and verified from disk.
     try:
-        collect()
+        record["artifacts"] = manifest(build)
+        record["generated"] = manifest(work / "godot" / ".godot")
         save()
-        candidate = read_record(work / "run.json")
-        if candidate != record:
-            raise ValueError("persisted audit differs from execution")
-        candidate["checks"]["artifacts"].update(status="PASS", reason="matched")
-        candidate["state"] = "complete"
-        check_retained(candidate, build)
-        pending = work / "pending"
+        candidate = dict(record, state="complete", checks=dict(checks))
+        candidate["checks"]["artifacts"] = dict(checks["artifacts"], status="PASS", reason="matched")
+        pending = work / "completed.pending"
         pending.write_text(json.dumps(candidate, indent=2))
+        staged_hash = digest(pending)
+        staged = read_record(pending)
+        if staged != candidate:
+            raise ValueError("persisted audit differs from execution")
+        check_retained(staged, build)
+        if digest(pending) != staged_hash:
+            raise ValueError("staged audit changed during validation")
         with (work / "run.sha256").open("x") as receipt:
-            receipt.write(digest(pending) + "\n")
+            receipt.write(staged_hash + "\n")
         pending.replace(work / "run.json")
     except (Exception, KeyboardInterrupt) as exc:
         record["state"] = "incomplete"

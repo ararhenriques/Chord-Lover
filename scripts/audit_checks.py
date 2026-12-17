@@ -333,6 +333,9 @@ def check_retained(record, build):
 
 
 def read_audit(path):
+    if path.name != "run.json":
+        raise ValueError("expected published run.json")
+    path = path.parent.resolve() / path.name
     record = read_record(path)
     if regular(path.with_name("run.sha256")).read_text() != digest(path) + "\n":
         raise ValueError("audit receipt mismatch")
@@ -342,5 +345,5 @@ def read_audit(path):
 
 if __name__ == "__main__":
     import sys
-    checked = read_audit(Path(sys.argv[1]).resolve())
+    checked = read_audit(Path(sys.argv[1]))
     print("Verified Linux subset", checked["id"], checked["environment"]["head"])
