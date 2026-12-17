@@ -3,6 +3,7 @@ extends SceneTree
 const SoundDesignerScript := preload("res://scripts/sound_designer.gd")
 
 var failures := 0
+var checks_run := 0
 
 func _initialize() -> void:
     var designer: SoundDesigner = SoundDesignerScript.new()
@@ -170,18 +171,22 @@ func _initialize() -> void:
         "FX Reset restores only the effect page currently being edited")
     var reverb_mix_slider := designer.parameter_controls["reverb_mix"]["slider"] as HSlider
     designer._begin_fx_slider_audition(reverb_mix_slider)
-    await create_timer(0.16).timeout
-    _check(designer.fx_audition_active and absf(designer.modulate.a - 0.32) < 0.01,
+    var faded := await _await_fade(designer, 0.32, true)
+    _check(faded,
         "holding a non-Filter/EQ FX slider fades the screen")
     _check(designer.mouse_filter == Control.MOUSE_FILTER_IGNORE,
         "FX audition lets a second touch pass through the designer to the keyboard")
     _check(reverb_mix_slider.mouse_filter == Control.MOUSE_FILTER_STOP,
         "the first finger retains exclusive control of its active FX slider")
     designer._end_fx_slider_audition(false)
-    await create_timer(0.16).timeout
-    _check(not designer.fx_audition_active and is_equal_approx(designer.modulate.a, 1.0) and
+    var restored := await _await_fade(designer, 1.0, false)
+    _check(restored and
         designer.mouse_filter == Control.MOUSE_FILTER_STOP,
         "releasing an FX slider restores solid appearance and normal input")
+    designer._begin_fx_slider_audition(reverb_mix_slider)
+    _check_fade_steps(designer, 1.0, 0.32, "holding")
+    designer._end_fx_slider_audition(false)
+    _check_fade_steps(designer, 0.32, 1.0, "releasing")
     designer._show_category("CHORUS")
     _check(designer.sync_buttons.has("chorus_sync"), "chorus page exposes tempo sync")
     designer._on_sync_toggled("chorus_sync")
@@ -286,6 +291,63 @@ func _initialize() -> void:
     designer.queue_free()
     _finish()
 
+# Drive a second real hold/release synchronously, before the next SceneTree tick.
+# custom_step can advance paused tweens, so require the application to start it.
+func _check_fade_steps(designer: SoundDesigner, start: float, target: float, action: String) -> void:
+    var tween := designer.fx_audition_tween
+    var previous := designer.modulate.a
+    var interpolates := is_equal_approx(previous, start)
+    var sampled_thirds := [false, false, false]
+    var finished_ms := -1
+    var endpoint_ms := -1
+    var samples: Array[float] = []
+    if tween != null and tween.is_running():
+        for tick in range(1, 201):
+            var running := tween.custom_step(0.005)
+            var alpha := designer.modulate.a
+            var ms := tick * 5
+            if is_equal_approx(alpha, target):
+                if endpoint_ms < 0:
+                    endpoint_ms = ms
+            else:
+                var progress := (alpha - start) / (target - start)
+                interpolates = interpolates and endpoint_ms < 0 and \
+                    (alpha - previous) * (target - start) > 0.0 and progress > 0.0 and progress < 1.0
+                if progress > 0.0 and progress < 1.0:
+                    sampled_thirds[int(progress * 3.0)] = true
+                samples.append(alpha)
+            previous = alpha
+            if not running:
+                finished_ms = ms
+                break
+    _check(interpolates and not sampled_thirds.has(false), action + " interpolates through intermediate opacities")
+    _check(endpoint_ms >= 115 and endpoint_ms <= 125 and finished_ms >= 115 and finished_ms <= 125,
+        action + " completes a 120 ms fade within one 5 ms step")
+    print("FX fade steps %s endpoint_ms=%d finished_ms=%d samples=%s" %
+        [action, endpoint_ms, finished_ms, samples])
+
+# SceneTree timers can expire before the tween processes that frame. Observe
+# both the completed tween and the UI state, on hold and release.
+func _await_fade(designer: SoundDesigner, target: float, active: bool) -> bool:
+    var tween := designer.fx_audition_tween
+    var started := Time.get_ticks_msec()
+    var frames := 0
+    var max_delta := 0.0
+    while Time.get_ticks_msec() - started < 1000 and frames < 240:
+        if tween == null or tween != designer.fx_audition_tween or designer.fx_audition_active != active:
+            break
+        if not tween.is_valid():
+            break
+        await process_frame
+        frames += 1
+        max_delta = maxf(max_delta, root.get_process_delta_time())
+    var elapsed := Time.get_ticks_msec() - started
+    print("FX fade target=%s frames=%d wall_ms=%d max_delta=%f tween_s=%f alpha=%f active=%s" %
+        [target, frames, elapsed, max_delta, tween.get_total_elapsed_time() if tween != null else -1.0,
+        designer.modulate.a, designer.fx_audition_active])
+    return tween != null and tween == designer.fx_audition_tween and not tween.is_valid() and \
+        elapsed < 1000 and designer.fx_audition_active == active and is_equal_approx(designer.modulate.a, target)
+
 func _patch(waveform: int, attack: float, decay: float, sustain: float, release: float) -> Dictionary:
     return {
         "waveform": waveform,
@@ -373,11 +435,13 @@ func _patch(waveform: int, attack: float, decay: float, sustain: float, release:
     }
 
 func _check(condition: bool, message: String) -> void:
+    checks_run += 1
     if not condition:
         failures += 1
         push_error("SOUND DESIGNER TEST FAILED: " + message)
 
 func _finish() -> void:
     if failures == 0:
+        print("sound_designer checks run: ", checks_run)
         print("Chord Lover sound designer tests passed.")
     quit(failures)

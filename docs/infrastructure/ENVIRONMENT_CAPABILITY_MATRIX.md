@@ -20,3 +20,16 @@ the corresponding claim. Preserve explicit skips even when the subset passes.
 Use the [environment requirements](../ENVIRONMENT_REQUIREMENTS.md) for SDK
 details and historical observations. Separate cross-build, export, installation,
 runtime and human outcomes.
+
+## Current replay requirements
+
+Use the [remediation matrix](ENVIRONMENT_REMEDIATION.md) and
+[verified profile](ENVIRONMENT_PROVENANCE.md#remediation-replay) for new
+runs. The rootless script lane pins the G++ and Godot 4.7.2 executable
+hashes and checks import, test work, preview and shutdown evidence.
+The separate Ninja sample needs Python 3.9+, Git, CMake, verified sources,
+fresh build roots and a private clone. Android dependency selection with
+host CMake gives no Android build credit. Full provisioning is single-use
+and requires separate authority. Follow the [operator walkthrough](../CLOUD_SETUP.md#operator-walkthrough-without-installation)
+after partial failures. The historical capability rows confer no current
+approval.
