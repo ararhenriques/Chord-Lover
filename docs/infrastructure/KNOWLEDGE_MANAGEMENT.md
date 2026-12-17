@@ -1,0 +1,41 @@
+# Phase 7.6 knowledge management
+
+This proposal gives a developer a route from a reported symptom to its evidence, the applicable engineering contract and the test that exercises it. Use the [knowledge index](KNOWLEDGE_INDEX.md) for retrieval. The [Phase 7 plan](INFRASTRUCTURE_IMPLEMENTATION_PLAN.md) makes acceptance of the preceding phases a prerequisite for integration.
+
+## Where a fact lives
+
+| Information | Writable authority and steward | How to use it |
+|---|---|---|
+| Project-wide operating rules and implementation conventions | [AGENTS.md](../../AGENTS.md) for existing mandatory checks. Maintainer proposes a reviewed change for an approved cross-project rule. A local convention belongs with its subsystem. Permanent standards are Phase 9 work. | Cite the governing clause from briefs and handoffs. Change the clause in its home when the rule changes. |
+| Product behavior, musical intent and creative scope | Owner's [decision register](../planning/PRODUCT_DECISIONS.md), [specification](../planning/V2_PRODUCT_SPECIFICATION.md), [open decisions](../planning/OPEN_DECISIONS.md). Strategy sets approach, roadmap sets sequence and traceability maps sources. | Check commitment as well as priority. Route new ideas to the [backlog](../planning/FEATURE_BACKLOG.md). FB-001 remains proposed. |
+| Consequential architectural choice | Architecture steward, proposed `docs/decisions/ADR-<number>.md` | Record alternatives, limits, approval and successors once. Cite the accepted decision from each affected subsystem. |
+| Subsystem design, guarantees, implementation conventions and known limitations | Subsystem maintainer, proposed `docs/knowledge/<subsystem>.md` | Cite code and fixtures at a verified SHA. Separate required behavior, observed behavior and unknowns. Link open defects to their original review. |
+| Discoveries, unsuccessful approaches and recurring problems | Original candidate PR/handoff observation and finding, with run evidence. On validation, maintainer proposes one bounded lesson in `docs/knowledge/lessons/<lesson-id>.md`. | Keep attempted approach, conditions and failure. An unsuccessful trial is evidence for those conditions. Cross-link the lesson from each applicable subsystem. |
+| Testing and debugging | Executable checks and fixtures in the appropriate existing suite, procedures in the relevant platform guide, run observations in retained manifests | Link a regression requirement to its criterion, fixture, checks and exact pre/post runs. A reusable diagnosis belongs in the bounded lesson. |
+| Platform-specific behavior | [Environment requirements](../ENVIRONMENT_REQUIREMENTS.md) for supported capabilities, [cloud guide](../CLOUD_SETUP.md) for commands, [device guide](../android-device-test.md) for hardware procedure | Keep an observed tool/device/route result with its run. Update a guide only after the corresponding procedure is verified. |
+| Live status, findings and approvals | Authorized Issue JSON under provisional INF-001, original PR review/handoff for findings, reviewed gate index for disposition. [Specification corrections](../planning/SPECIFICATION_CORRECTIONS.md) owns specification closure. | Reference existing IDs in knowledge records. Keep the first failure and each independent retest. A lesson does not change task or finding status. |
+| Historical and superseded guidance | Original decision or record at its stable ID/path, original audit/PR at its examined SHA, successor and review references | Mark the old status at its entry point. Resolve to current guidance before application. Keep original evidence retrievable. |
+
+The proposed paths follow the [repository map](INFRASTRUCTURE_ARCHITECTURE.md#repository-map). Create a permanent record at first reviewed use. Store corrections and supersession entries with the affected record, with reciprocal pointers where two records change. Keep a regression requirement with its originating lesson or finding and link its governing specification row. Indexes are navigation aids. No parallel registry, evidence store or task schema is needed.
+
+## Interfaces to the provisional phases
+
+The following references identify the exact interfaces examined. Reconcile them with accepted versions before integration.
+
+| Proposal | What a knowledge record reads and returns |
+|---|---|
+| [Agent 21 · PR #20](https://github.com/ararhenriques/Chord-Lover/pull/20) · [pinned task schema](https://github.com/ararhenriques/Chord-Lover/blob/9ff529ab0373273c3f80bdbc69f19aebf35cb218/docs/infrastructure/TASK_SCHEMA.json) | Read repository, CL ID and revision, phaseAuthority or requirements, decisions, frozen candidate/checklist/dependency digest, criteria and checks. Reference an applicable accepted ADR in `decisions[]` with `id`, `uri`, `revision` and `applicability`. Link a document output via `deliverables[].pathOrReference`, findings via `reviews[].findingRefs`, and run manifests via `evidence[].references`. The coordinator owns any authorized Issue update. |
+| [Agent 22 · PR #21](https://github.com/ararhenriques/Chord-Lover/pull/21) · [pinned workspace lifecycle](https://github.com/ararhenriques/Chord-Lover/blob/01d447a15ccf9f7a3a517b033700f29d7bf9898c/docs/infrastructure/WORKSPACE_LIFECYCLE.md) | Read verified base, target, candidate SHA/tree or identified disposable snapshot, run/process and lane, isolation and custody holds. Use safe aliases for workspace and device references. Keep original fixture and failing trace recoverable before branch retirement or cleanup. |
+| [Agent 23 · PR #22](https://github.com/ararhenriques/Chord-Lover/pull/22) · [pinned evidence schema](https://github.com/ararhenriques/Chord-Lover/blob/241728ca1219019dc542f529cde951fb9c3f1d35/docs/infrastructure/EVIDENCE_SCHEMA.json) · [pinned finding format](https://github.com/ararhenriques/Chord-Lover/blob/241728ca1219019dc542f529cde951fb9c3f1d35/docs/infrastructure/templates/FINDING_RECORD.md) | Cite task/revision → criterion/check → candidate and lane → finding/evidenceId/runId → manifestRef and independently anchored digest → artifacts. Use the handoff to return lessons, failed assumptions, missing proof and next actor. Retain priorEvidence, basis, provenance, result and limitations in the evidence record. Record closure assessment against the original finding. |
+
+The seven [templates](templates/) are Markdown attachments or PR sections. Use their fields as pointers into those interfaces. During preparation use a branch/brief reference or clearly synthetic IDs. Never allocate a live CL number for an illustration. Keep private paths, access tokens, raw recordings and personal identifiers out of Git. INF-003 provisionally selects restricted owner-managed storage. Record safe locators, approved readers, custodian, consent and retention terms under INF-003/INF-REV-004 before live transfer.
+
+## Use in development
+
+| Decision point | Who acts and what they do with validated knowledge |
+|---|---|
+| Prepare task and agent context | Coordinator selects the [minimum reading packet](KNOWLEDGE_INDEX.md#select-context-for-the-assignment) and pins contract, lesson and check IDs to criteria. Include the known failed approach, applicable limits, mandatory lane and unresolved owner question. |
+| Plan a change | Implementer identifies changed invariants, pre-change preservation fixtures, direct and indirect consumers and rollback. Architecture reviews alternatives and cross-subsystem guarantees in an [ADR](ARCHITECTURE_DECISION_RECORDS.md). |
+| Review the candidate | Independent reviewer checks authority, exact evidence, exceptions, consumer coverage and counterexamples. Return a finding on any gap. Independent QA runs affected regressions on the required lanes and records successes, first failures, skips and blocks separately. |
+| Change a standard | Use the [lessons protocol](LESSONS_LEARNED_PROTOCOL.md). Promote a bounded rule at its governing location with review authority and regression evidence. Phase 10 owns suite expansion. |
+| Request an owner decision | Send the precise question, alternatives, bounded technical evidence, listening or device evidence where required, affected consumers and due gate. Link the attributable answer in the appropriate authority before changing the contract. Only the owner merges and authorizes release. |
