@@ -157,35 +157,43 @@ class Evidence(unittest.TestCase):
         reader = subprocess.Popen([sys.executable, "-B", evidence.__file__, run],
                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         try:
-            # Follow this reader's timeout -> compiler -> cc1plus, inside its private rebuild.
+            # Some Linux kernels omit /proc/PID/task/PID/children. Identify the
+            # actual compiler by name, its group leader's parent, and its rebuild cwd.
+            def parent(pid):
+                return int(Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[1])
+
             deadline = time.monotonic() + 60
-            while True:
+            group = []
+            while not group:
                 self.assertIsNone(reader.poll(), "reader exited before independent compilation")
-                group = []
-                pid = reader.pid
-                try:
-                    for _ in range(3):
-                        children = Path(f"/proc/{pid}/task/{pid}/children").read_text().split()
-                        if not children:
+                for entry in Path("/proc").glob("[0-9]*"):
+                    try:
+                        if (entry / "comm").read_text().strip() != "cc1plus":
+                            continue
+                        pid = int(entry.name)
+                        pgid = os.getpgid(pid)
+                        if parent(pgid) != reader.pid:
+                            continue
+                        cwd = (entry / "cwd").readlink()
+                        if cwd.parent.name.startswith("chord-rebuild."):
+                            group = [pgid, parent(pid), pid]
                             break
-                        pid = int(children[0])
-                        group.append(pid)
-                    cwd = Path(f"/proc/{pid}/cwd").readlink()
-                    if (len(group) == 3 and cwd.parent.name.startswith("chord-rebuild.") and
-                            Path(f"/proc/{pid}/comm").read_text().strip() == "cc1plus"):
-                        break
-                except FileNotFoundError:
-                    pass  # A short-lived probe exited between observations.
+                    except (FileNotFoundError, ProcessLookupError):
+                        continue
                 self.assertLess(time.monotonic(), deadline, "active rebuild was never observed")
-                time.sleep(0.01)
-            pgid = os.getpgid(pid)
-            self.assertEqual(pgid, group[0])
+                if not group:
+                    time.sleep(0.01)
             reader.terminate()
             output, _ = reader.communicate(timeout=6)
         finally:
             if reader.poll() is None:
-                reader.kill()
-                reader.wait()
+                reader.terminate()
+                try:
+                    reader.communicate(timeout=6)
+                except subprocess.TimeoutExpired:
+                    reader.kill()
+                    reader.communicate()
+            reader.stdout.close()
         print("TERM during independent compile", cwd, group, reader.returncode, output.strip())
         self.assertNotEqual(reader.returncode, 0)
         self.assertIn("Independent verification interrupted", output)
