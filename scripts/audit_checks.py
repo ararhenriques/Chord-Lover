@@ -1,4 +1,5 @@
 """Evidence checks for the reviewed Linux x86_64 lane."""
+from contextlib import contextmanager
 import ctypes
 import hashlib
 import io
@@ -14,7 +15,7 @@ import tempfile
 import time
 import wave
 
-from provenance import ROOT, digest, git, manifest, source
+from provenance import PINS, ROOT, TOOL_NAMES, digest, git, inventory, manifest, source
 
 # Changes to the compiler or engine need a reviewed replay of the fixtures.
 TOOL_HASHES = {
@@ -32,7 +33,7 @@ IMPORTS = {
 PREVIEW = "app-icon-preview.png"
 PNG_SHA256 = "132310d5fb20b949e7c90e61fca38999f2164a4c10b5ee9375aa621b9479608b"
 SUITES = {"gesture": "gesture tests", "icon": "app icon test", "sound_designer": "sound designer tests"}
-COUNTS = {"gesture": 202, "sound_designer": 83}
+COUNTS = {"gesture": 202, "sound_designer": 87}
 FLAGS = ["-std=c++17", "-g", "-fPIC", "-I../native/include"]
 CORE = ("harmony", "sample_data", "synth_engine", "wav_recorder")
 RULES = {name + ".d": (name + ".o", f"../native/src/{name}.cpp") for name in CORE}
@@ -63,38 +64,47 @@ INTERNAL = {"preflight": "clean verified revision and required tools",
 SKIP = dict(status="SKIPPED", reason="no Linux mapping", expected="Windows integration")
 
 
+MISSING_LANES = ("Windows", "Android build/export/device", "human listening", "iOS",
+                 "Release and sanitizers")
+LIMITATIONS = "Linux subset only. No extension loaded or behavioral baseline."
+
 COMPILER_OVERRIDES = ("CPATH", "CPLUS_INCLUDE_PATH", "LIBRARY_PATH", "GCC_EXEC_PREFIX", "COMPILER_PATH",
                 "CFLAGS", "CXXFLAGS", "CPPFLAGS", "LDFLAGS", "DEPENDENCIES_OUTPUT",
                 "SUNPRO_DEPENDENCIES", "GCC_COMPARE_DEBUG", "GCC_EXTRA_DIAGNOSTIC_OUTPUT")
 
 
-def supervised(cmd, build, log, *, env=None):
+@contextmanager
+def process_group(cmd, **options):
     # Linux PR_SET_CHILD_SUBREAPER. GNU timeout can itself die from the
     # group KILL, leaving grandchildren to an init that never reaps them.
     if ctypes.CDLL(None).prctl(36, 1, 0, 0, 0):
         raise OSError("cannot supervise process group")
-    with log.open("xb") as out:
-        proc = subprocess.Popen(cmd, stdout=out, stderr=subprocess.STDOUT,
-                                cwd=build, start_new_session=True, env=env)
+    proc = subprocess.Popen(cmd, start_new_session=True, **options)
+    try:
+        yield proc
+    finally:
+        # Also stop remaining group members on interruption or early exit.
         try:
-            return proc.wait()
-        finally:
-            # Also stop remaining group members on interruption or early exit.
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        proc.wait(timeout=5)
+        deadline = time.monotonic() + 1
+        while True:
             try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            proc.wait(timeout=5)
-            deadline = time.monotonic() + 1
-            while True:
-                try:
-                    pid, _ = os.waitpid(-proc.pid, os.WNOHANG)
-                except ChildProcessError:
-                    break
-                if not pid:
-                    if time.monotonic() >= deadline:
-                        raise TimeoutError("process group did not stop")
-                    time.sleep(0.01)
+                pid, _ = os.waitpid(-proc.pid, os.WNOHANG)
+            except ChildProcessError:
+                break
+            if not pid:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("process group did not stop")
+                time.sleep(0.01)
+
+
+def supervised(cmd, build, log, *, env=None):
+    with log.open("xb") as out, process_group(cmd, stdout=out, stderr=subprocess.STDOUT,
+                                             cwd=build, env=env) as proc:
+        return proc.wait()
 
 
 def command(name, build, info):
@@ -195,7 +205,11 @@ def read_rules(build, info, filenames):
         # Recompute under the reviewed flags. A plausible first line alone
         # cannot detect a missing header or an injected -include.
         cmd = [compiler, *FLAGS, "-M", "-MT", target, source]
-        if raw != subprocess.check_output(cmd, cwd=build, timeout=30, text=True, env=env):
+        with process_group(cmd, cwd=build, env=env, stdout=subprocess.PIPE, text=True) as proc:
+            output, _ = proc.communicate(timeout=30)
+            if proc.returncode:
+                raise subprocess.CalledProcessError(proc.returncode, cmd)
+        if raw != output:
             raise ValueError(f"dependency replay mismatch in {filename}")
         for name in names:
             path = (build / name).resolve(strict=True)
@@ -306,6 +320,37 @@ def validate_log(name, code, output, build, info):
         check_engine(name, output, build.parent, info)
 
 
+def check_preflight(record, original):
+    info = record["environment"]
+    if info.get("pins") != PINS:
+        raise ValueError("missing or unapproved preflight dependency pins")
+    if record.get("missing") != list(MISSING_LANES) or record.get("limitations") != LIMITATIONS:
+        raise ValueError("incomplete or changed verification coverage")
+    if set(info.get("tools", {})) != set(TOOL_NAMES):
+        raise ValueError("incomplete preflight tool inventory")
+    caps = info.get("capabilities")
+    expected = dict(native_probe=True, render_probe=True, script_probe=True,
+                    adb_probe=info["tools"]["adb"] is not None, linux_mapping=False)
+    if not isinstance(caps, dict) or caps.keys() != expected.keys() or any(
+            caps[key] is not value for key, value in expected.items()):
+        raise ValueError("incomplete or contradictory preflight capabilities")
+    if (info.get("profile") != str(original.parent / "HOME") or
+            info.get("temp") != str(original.parent / "TMPDIR") or
+            type(info.get("uid")) is not int or info["uid"] <= 0 or
+            type(info.get("free_bytes")) is not int or info["free_bytes"] <= 0):
+        raise ValueError("invalid rootless audit profile")
+    # Reprobe tool identities (including optional tools) and the checkout mapping.
+    # HOME, TMPDIR and free space describe the original private run.
+    live = {}
+    inventory(live)
+    for key in ("system", "arch", "tools", "mapping", "extensions"):
+        if info.get(key) != live[key]:
+            raise ValueError(f"preflight inventory mismatch: {key}")
+    require(info)
+    if info["arch"] != "x86_64" or not info["system"].startswith("Linux"):
+        raise ValueError("wrong audit profile")
+
+
 def check_retained(record, build):
     checks = record["checks"]
     info = record["environment"]
@@ -314,6 +359,7 @@ def check_retained(record, build):
     original = Path(record["build_directory"])
     if not original.is_absolute() or original.name != "build":
         raise ValueError("invalid execution directory")
+    check_preflight(record, original)
     artifacts = record["artifacts"]
     expected = {}
     for name in REQUIRED_CHECKS:
@@ -348,15 +394,14 @@ def check_retained(record, build):
     if artifacts[PREVIEW] != PNG_SHA256:
         raise ValueError("unexpected preview")
 
-    require(info)
-    if info["uid"] == 0 or info["arch"] != "x86_64" or not info["system"].startswith("Linux"):
-        raise ValueError("wrong audit profile")
     identity = {}
     target = info["target"].removeprefix("refs/heads/")
     source(identity, target=os.getenv("CHORD_TARGET", target),
            candidate=os.getenv("CHORD_CANDIDATE", git(ROOT, "rev-parse", "HEAD")),
            base=os.getenv("CHORD_BASE", info["fetched"]))
-    for key in ("repository", "target", "fetched", "advertised", "head", "tree", "files",
+    if info["candidate"] != info["head"] and not (info["candidate"] is None and info["head"] == info["fetched"]):
+        raise ValueError("contradictory preflight candidate")
+    for key in ("repository", "target", "fetched", "advertised", "branch", "head", "tree", "files",
                 "manifest_sha256", "changes"):
         if identity[key] != info[key]:
             raise ValueError(f"source evidence mismatch: {key}")
@@ -388,5 +433,9 @@ def read_audit(path):
 
 if __name__ == "__main__":
     import sys
-    checked = read_audit(Path(sys.argv[1]))
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    try:
+        checked = read_audit(Path(sys.argv[1]))
+    except KeyboardInterrupt:
+        sys.exit("Independent verification interrupted")
     print("Verified Linux subset", checked["id"], checked["environment"]["head"])
