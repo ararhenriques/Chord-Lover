@@ -1,25 +1,24 @@
 # Codex Cloud setup for Chord Lover
 
-This guide configures a reusable Linux x86_64 Codex Cloud environment for native C++ development, audits, and Android cross-compilation. Read [ENVIRONMENT_REQUIREMENTS.md](ENVIRONMENT_REQUIREMENTS.md) before publishing the environment; it records the workflows that are still blocked or local-only.
+This guide describes supervised Linux x86_64 Codex Cloud provisioning for native C++ development, audits, and Android cross-compilation. Read [ENVIRONMENT_REQUIREMENTS.md](ENVIRONMENT_REQUIREMENTS.md) before publishing the environment; it records the workflows that are still blocked or local-only.
 
 ## Rootless cloud audit
 
-For audit tasks set the install script to `bash scripts/cloud-setup.sh --audit`.
-Use the same command to repeat verification. Skip the full installer and its
-start skill below. No package installation, network download, profile update
-or Android setup is required.
+Follow [Phase 7.2 preflight](infrastructure/ENVIRONMENT_PROVENANCE.md) to fetch
+and identify the target, then run `bash scripts/cloud-setup.sh --audit`.
+This requires read access to origin for identity checks. It installs nothing.
+Use a clean private Linux x86_64 checkout with Bash, Git, GNU tar and coreutils,
+GNU ar, Python 3.9+ and the reviewed G++ 14.2 and Godot 4.7.2 binaries on PATH.
+The [audit profile](../scripts/audit_checks.py) pins their executable hashes.
+The full installer below targets Godot 4.7 stable and cannot supply this audit
+profile by itself. Each run prints
+the private run.json path under /tmp. Keep only reviewed non-sensitive evidence.
+See the [capability matrix](infrastructure/ENVIRONMENT_CAPABILITY_MATRIX.md)
+for exact coverage and outstanding checks.
 
-Use a Linux image with Bash, Git, GNU tar and coreutils, G++ with C++17,
-GNU ar, Python 3 and Godot 4.7 on PATH. Each run prints tool versions and
-extracts the committed native and Godot sources at HEAD into a fresh
-directory under /tmp. Uncommitted application changes are excluded.
-The directory retains build outputs, demo.wav and test logs for inspection.
-
-A successful audit requires the native tests, a non-silent stereo 48 kHz
-16-bit WAV and passing gesture, icon and sound designer tests. Godot can
-log Linux extension loading errors. Smoke and recording tests require
-that extension and are explicitly skipped. This audit does not verify
-the full application or Android builds.
+Full provisioning below requires separate authority and disposable paths for
+the profile, SDK, templates, caches and project. Use a fresh project per full
+build. Existing build outputs and dirty source caches stop setup.
 
 ## Before creating the full build environment
 
@@ -73,29 +72,31 @@ No credential belongs in an environment variable or HTTP secret for the current 
 Paste this exact text into **Start skill**:
 
 ```text
-Work from the Chord-Lover repository root. Read AGENTS.md and docs/ENVIRONMENT_REQUIREMENTS.md before editing. Source ~/.local/share/chord-lover/environment.sh before build commands. Preserve the pinned dependency versions and do not change application architecture, Android signing, or version fields unless the task explicitly requires it. Build with cmake --build build/cloud-linux --parallel. Run native verification with ctest --test-dir build/cloud-linux --output-on-failure, but report the known baseline failure separately from regressions. Do not claim Godot/GDScript Linux verification: the checked-in GDExtension manifest has no Linux library mapping. For recording-related changes, follow AGENTS.md and leave physical Android playback verification for a connected local device.
+Read AGENTS.md and docs/ENVIRONMENT_REQUIREMENTS.md. Verify the assigned target, base and candidate under docs/infrastructure/ENVIRONMENT_PROVENANCE.md. Use a fresh private checkout for the rootless audit. It runs gesture, icon and sound designer on reviewed Linux tools. Smoke and recordings require supported integration. Follow AGENTS.md for recording changes. Preserve pins and product boundaries. Full provisioning needs separate authority and fresh disposable roots. Stop on partial state and preserve logs. Do not rerun setup in place. For a completed full build source ~/.local/share/chord-lover/environment.sh and run ctest --test-dir build/cloud-linux --output-on-failure. Report historical Windows failures separately.
 ```
 
-Select **Get started**, let setup complete, review its report, then **Publish**. Start a new task from the published environment to verify that the reusable snapshot—not merely the setup session—works.
+Review the setup report in a disposable environment. Publication and live adoption require separate authorization. Recheck source identity in every new task.
 
 Official Codex Cloud environment setup and network controls are documented at <https://learn.chatgpt.com/docs/environments/cloud-environments>.
 
 ## What the install script does
 
-`scripts/cloud-setup.sh` is idempotent and performs the following actions:
+Full setup is single-use. The script checks for existing or linked host and Android
+build outputs, extension bin and .godot before installer actions and again
+before compilation. It then performs the following actions in a fresh project.
 
 1. Installs Debian build packages through `cloud-agent-packages` when available, otherwise `apt-get`.
 2. Installs checksum-pinned Godot 4.7 stable. Matching export templates are deliberately skipped because Linux APK export is currently blocked and the extracted templates consume about 1.93 GiB.
 3. Installs Android command-line tools 20.0, Platform Tools 37.0.0, SDK Platforms 35/36, Build Tools 35.0.1/36.0.0, CMake 3.22.1, and NDK r28b.
 4. Creates `~/.local/share/chord-lover/environment.sh` and updates `~/.profile`.
 5. Configures external Godot editor settings with the generated JDK/SDK paths.
-6. Verifies exact `godot-cpp` and Oboe source commits in a shared tool directory.
+6. Verifies exact `godot-cpp` and Oboe source commits in a private tool directory.
 7. Configures and compiles the Linux C++ core, demo, test executable, and GDExtension adapter.
 8. Cross-compiles the Android ARM64 GDExtension.
 
 It intentionally does not run tests. Setup should finish even while the existing native test baseline is under investigation; verification remains an explicit agent action with visible results.
 
-After a reviewed Linux GDExtension mapping makes cloud APK export viable, set `CHORD_LOVER_INSTALL_EXPORT_TEMPLATES=1` in a draft environment and rerun setup. Do not enable it merely for native development; the download is about 1.19 GiB and expands to about 1.93 GiB.
+After a reviewed Linux GDExtension mapping makes cloud APK export viable, set `CHORD_LOVER_INSTALL_EXPORT_TEMPLATES=1` in a fresh authorized draft environment before its first setup. Do not enable it merely for native development; the download is about 1.19 GiB and expands to about 1.93 GiB.
 
 Generated paths:
 
@@ -109,7 +110,13 @@ build/cloud-android-debug
 godot/addons/chord_lover/bin/android/Debug/arm64-v8a/libchord_lover_godot.so
 ```
 
-## New-task preflight
+## Operator walkthrough without installation
+
+1. For an audit, check the proposed checkout, reviewed tool hashes and remote access. Choose `--audit`. Expect the three script suites above and two explicit skips.
+2. For full setup, inspect the plan on paper. Require independent authorization, fresh private project, profile, SDK, tools, templates and caches. Check that build/cloud-linux, build/cloud-android-debug, godot/.godot and godot/addons/chord_lover/bin are absent and parents are link-free. Stop before any package or profile action if these conditions fail.
+3. Simulate a failed fetch or an existing build. Preserve the original paths, partial repository, verification staging, logs and hashes. Do not delete, repair or adopt them. Start any authorized retry with new roots and reverify both pins. `python3 -B scripts/test_provenance.py` exercises the guard in a synthetic shell with installer functions absent.
+
+## New-task preflight after full provisioning
 
 Run this from the repository root in every new cloud task:
 
@@ -130,16 +137,18 @@ Record the Git commit in audit results. Independent agents must use separate tas
 
 ### Host C++ core, tests, demo, and adapter compilation
 
-The setup script already runs the configure/build steps. To reproduce them:
+Full setup already runs configure and build. Use the following commands only in a fresh project with separately verified dependency paths. Keep Python bytecode disabled during both phases.
 
 ```bash
 source "$HOME/.local/share/chord-lover/environment.sh"
+export PYTHONDONTWRITEBYTECODE=1
 
 cmake -S . -B build/cloud-linux -G Ninja \
   -DCMAKE_BUILD_TYPE=Debug \
   -DCHORD_LOVER_BUILD_TESTS=ON \
   -DCHORD_LOVER_BUILD_DEMO=ON \
   -DCHORD_LOVER_BUILD_GODOT_EXTENSION=ON \
+  -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
   "-DFETCHCONTENT_SOURCE_DIR_GODOT_CPP=$GODOT_CPP_SOURCE"
 
 cmake --build build/cloud-linux --parallel
@@ -151,7 +160,7 @@ Run the native test executable through CTest:
 ctest --test-dir build/cloud-linux --output-on-failure
 ```
 
-The test is a required diagnostic, but a passing Linux result has **not** been observed during this Windows-hosted audit. The current Windows binary stack-overflows, so preserve its output and distinguish an existing baseline failure from a change-specific failure.
+The Linux native test has passed in the Phase 7.2 subset. The historical Windows stack overflow remains unresolved. Record exit status and logs per candidate.
 
 Render and inspect an offline WAV:
 
@@ -169,6 +178,7 @@ The Linux host adapter can be compiled, but the checked-in `.gdextension` manife
 
 ```bash
 source "$HOME/.local/share/chord-lover/environment.sh"
+export PYTHONDONTWRITEBYTECODE=1
 
 ANDROID_CMAKE="$ANDROID_HOME/cmake/3.22.1/bin/cmake"
 ANDROID_NINJA="$ANDROID_HOME/cmake/3.22.1/bin/ninja"
@@ -180,6 +190,7 @@ ANDROID_NINJA="$ANDROID_HOME/cmake/3.22.1/bin/ninja"
   -DANDROID_PLATFORM=android-29 \
   -DANDROID_STL=c++_static \
   -DCMAKE_BUILD_TYPE=Debug \
+  -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
   "-DFETCHCONTENT_SOURCE_DIR_GODOT_CPP=$GODOT_CPP_SOURCE" \
   "-DFETCHCONTENT_SOURCE_DIR_OBOE=$OBOE_SOURCE" \
   -DCHORD_LOVER_BUILD_TESTS=OFF \
@@ -197,29 +208,19 @@ This cross-build is expected from the CMake layout but has not been run on Linux
 
 ### Godot/GDScript tests
 
-Do **not** list the Godot suites as Linux-verified. They depend on the native `ChordSynthStream` class, and `godot/addons/chord_lover/chord_lover.gdextension` has no Linux library entry.
-
-Once a separate, reviewed change adds and verifies a Linux debug library mapping, use:
-
-```bash
-for test_script in \
-  gesture_test.gd \
-  sound_designer_test.gd \
-  smoke_test.gd \
-  recordings_test.gd \
-  icon_test.gd
-do
-  "$GODOT_BIN" --headless --path godot --script "res://tests/$test_script"
-done
-```
-
-Until then, run these suites on the existing Windows development environment.
+Use the rootless audit above for a clean import, gesture, icon and sound designer.
+Keep smoke and recordings SKIPPED on Linux. There is no mapped Linux
+`ChordSynthStream` extension. Run all five on a verified Windows integration
+host and check exit through shutdown.
 
 ## Exact verified Windows commands
 
-Run desktop configuration/build from a Visual Studio x64 developer shell:
+Historical commands follow. For current verification start in a fresh disposable
+LF checkout with Python 3.9+, Git and a Visual Studio x64 developer shell.
+Keep bytecode disabled for desktop and Android generation.
 
 ```powershell
+$env:PYTHONDONTWRITEBYTECODE = "1"
 cmake -S . -B build `
   -DCHORD_LOVER_BUILD_TESTS=ON `
   -DCHORD_LOVER_BUILD_DEMO=ON `

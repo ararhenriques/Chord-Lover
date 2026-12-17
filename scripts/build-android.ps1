@@ -37,9 +37,15 @@ if (-not $ninja) { throw 'Ninja was not found.' }
 if (-not (Test-Path -LiteralPath $toolchain)) { throw "Android NDK r28b was not found at $ndkRoot" }
 if (-not (Test-Path -LiteralPath $godotCppSource)) { throw 'Configure the desktop build once so the pinned godot-cpp source is available.' }
 
+$extensionDirectory = Join-Path $projectRoot "godot\addons\chord_lover\bin\android\$Configuration\$Abi"
+foreach ($output in @($buildDirectory, $extensionDirectory)) {
+    if (Test-Path -LiteralPath $output) { throw "Existing output at $output. Use a fresh disposable project." }
+}
+
 & $cmake.FullName `
     -S $projectRoot `
     -B $buildDirectory `
+    -DCMAKE_EXPORT_COMPILE_COMMANDS=ON `
     -G Ninja `
     "-DCMAKE_MAKE_PROGRAM=$($ninja.FullName)" `
     "-DCMAKE_TOOLCHAIN_FILE=$toolchain" `

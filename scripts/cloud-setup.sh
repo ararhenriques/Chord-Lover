@@ -206,21 +206,17 @@ ensure_dependency_checkout() {
     local commit="$3"
     local destination="$4"
 
-    if [[ -d "${destination}/.git" ]] && \
-       [[ "$(git -C "${destination}" rev-parse HEAD)" == "${commit}" ]]; then
-        return
+    local name
+    name=$(basename -- "$destination")
+    if [[ ! -e "$destination" && ! -L "$destination" ]]; then
+        mkdir -- "$destination"
+        git -C "$destination" init --quiet
+        git -C "$destination" remote add origin "$url"
+        git -C "$destination" fetch --depth 1 origin "$commit"
+        git -C "$destination" checkout --quiet --detach FETCH_HEAD
     fi
-
-    rm -rf -- "${destination}"
-    mkdir -p -- "${destination}"
-    git -C "${destination}" init --quiet
-    git -C "${destination}" remote add origin "${url}"
-    git -C "${destination}" fetch --depth 1 origin "${commit}"
-    git -C "${destination}" checkout --quiet --detach FETCH_HEAD
-    if [[ "$(git -C "${destination}" rev-parse HEAD)" != "${commit}" ]]; then
-        printf 'ERROR: audited dependency %s did not resolve to commit %s.\n' "${declared_ref}" "${commit}" >&2
-        exit 4
-    fi
+    echo "Verifying $declared_ref at $commit"
+    python3 -B "$SCRIPT_DIR/provenance.py" "$name" "$destination" "$commit" >/dev/null
 }
 
 prepare_dependency_sources() {
@@ -316,13 +312,27 @@ path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 PY
 }
 
+check_fresh_outputs() {
+    local output
+    for output in "$REPO_ROOT/build/cloud-linux" "$REPO_ROOT/build/cloud-android-debug" \
+                  "$REPO_ROOT/godot/addons/chord_lover/bin" "$REPO_ROOT/godot/.godot"; do
+        if [[ -e "$output" || -L "$output" || "$(realpath -m -- "$output")" != "$output" ]]; then
+            echo "Existing or linked output, use a fresh disposable checkout: $output" >&2
+            exit 4
+        fi
+    done
+}
+
 prepare_builds() {
+    check_fresh_outputs
+    export PYTHONDONTWRITEBYTECODE=1
     local host_build="${REPO_ROOT}/build/cloud-linux"
     local android_build="${REPO_ROOT}/build/cloud-android-debug"
     local android_cmake="${ANDROID_HOME}/cmake/${ANDROID_CMAKE_VERSION}/bin/cmake"
     local android_ninja="${ANDROID_HOME}/cmake/${ANDROID_CMAKE_VERSION}/bin/ninja"
 
     cmake -S "${REPO_ROOT}" -B "${host_build}" -G Ninja \
+        -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
         -DCMAKE_BUILD_TYPE=Debug \
         -DCHORD_LOVER_BUILD_TESTS=ON \
         -DCHORD_LOVER_BUILD_DEMO=ON \
@@ -336,6 +346,7 @@ prepare_builds() {
         -DANDROID_ABI=arm64-v8a \
         -DANDROID_PLATFORM=android-29 \
         -DANDROID_STL=c++_static \
+        -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
         -DCMAKE_BUILD_TYPE=Debug \
         "-DFETCHCONTENT_SOURCE_DIR_GODOT_CPP=${GODOT_CPP_SOURCE}" \
         "-DFETCHCONTENT_SOURCE_DIR_OBOE=${OBOE_SOURCE}" \
@@ -346,6 +357,7 @@ prepare_builds() {
 }
 
 main() {
+    check_fresh_outputs
     mkdir -p -- "${CACHE_ROOT}" "${BIN_ROOT}"
     install_system_packages
     prepare_dependency_sources
