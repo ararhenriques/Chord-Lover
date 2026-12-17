@@ -16,6 +16,13 @@ def run_case(case, work):
     if case == "omission":
         cloud_audit.SUITES = dict(cloud_audit.SUITES)
         del cloud_audit.SUITES["sound_designer"]
+    elif case == "missing-pins":
+        collect = cloud_audit.preflight
+
+        def omit_pins(info):
+            collect(info)
+            del info["pins"]
+        cloud_audit.preflight = omit_pins
     elif case == "altered":
         def change_staged(path):
             record = read_record(path)
@@ -32,7 +39,7 @@ def run_case(case, work):
 
 class Completion(unittest.TestCase):
     def test_final_gate(self):
-        for case in ("omission", "altered", "SIGTERM", "SIGKILL"):
+        for case in ("omission", "altered", "missing-pins", "SIGTERM", "SIGKILL"):
             with self.subTest(case=case):
                 work = Path(tempfile.mkdtemp(prefix=f"chord-{case}."))
                 print("Retained", work, flush=True)
@@ -50,6 +57,10 @@ class Completion(unittest.TestCase):
                                  "BLOCKED" if case == "omission" else "PASS", console)
                 self.assertEqual(checks["artifacts"]["status"],
                                  "BLOCKED" if case == "SIGKILL" else "FAIL", console)
+                self.assertFalse((work / "run.sha256").exists())
+                if case == "missing-pins":
+                    self.assertIn("preflight dependency pins", checks["artifacts"]["reason"])
+                    self.assertNotIn("pins", rec["environment"])
                 with self.assertRaises(ValueError):
                     check_retained(rec, work / "build")
                 with self.assertRaises(ValueError):

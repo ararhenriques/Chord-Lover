@@ -97,11 +97,14 @@ def verify(root, pin, info, advertised=None):
     info["manifest_sha256"] = hashlib.sha256(json.dumps(info["files"]).encode()).hexdigest()
 
 
+TOOL_NAMES = ("git", "g++", "ar", "python3", "godot", "timeout", "tar", "cmake", "ninja", "adb")
+
+
 def inventory(info):
     info.update(system=platform.platform(), arch=platform.machine(),
                 profile=str(Path.home()), temp=os.getenv("TMPDIR", "/tmp"),
-                pins=PINS, tools={})
-    for tool in ("git", "g++", "ar", "python3", "godot", "timeout", "tar", "cmake", "ninja", "adb"):
+                pins=PINS.copy(), tools={})
+    for tool in TOOL_NAMES:
         path = shutil.which(tool)
         info["tools"][tool] = None
         if path:

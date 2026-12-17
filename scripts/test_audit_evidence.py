@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -116,6 +117,85 @@ class Evidence(unittest.TestCase):
         (self.build / "native.log").unlink()
         with self.assertRaises(ValueError):
             evidence.check_retained(revised, self.build)
+
+    def test_preflight_contract(self):
+        # Give each altered terminal record a matching receipt to reach semantic readback.
+        caps = self.info["capabilities"]
+        pins = self.info["pins"]
+        mutations = [
+            (("environment", "pins"), None), (("missing",), None), (("limitations",), None),
+            (("missing",), self.record["missing"][:-1]), (("missing",), []),
+            (("limitations",), "All platforms verified"), (("environment", "capabilities"), {}),
+            (("environment", "capabilities", "extra_lane"), True),
+            (("environment", "tools", "adb"), None), (("environment", "profile"), "/tmp"),
+            (("environment", "tools", "ar", "version"), "unverified"),
+            (("environment", "extensions"), {"linux.so": "unverified"}),
+        ]
+        for key in pins:
+            mutations += [(("environment", "pins", key), None), (("environment", "pins", key), "0" * 40)]
+        for key, value in caps.items():
+            mutations += [(("environment", "capabilities", key), wrong) for wrong in (None, not value, int(value))]
+        path = self.work / "run.json"
+        for keys, value in mutations:
+            with self.subTest(keys=keys, value=value):
+                changed = copy.deepcopy(self.record)
+                parent = changed
+                for key in keys[:-1]:
+                    parent = parent[key]
+                if value is None:
+                    del parent[keys[-1]]
+                else:
+                    parent[keys[-1]] = value
+                path.write_text(json.dumps(changed))
+                path.with_name("run.sha256").write_text(digest(path) + "\n")
+                with self.assertRaises(ValueError) as failure:
+                    evidence.read_audit(path)
+                print("Reader rejected", ".".join(keys), repr(value), str(failure.exception))
+
+    def test_reader_cancellation(self):
+        receipt = digest(run.with_name("run.sha256"))
+        reader = subprocess.Popen([sys.executable, "-B", evidence.__file__, run],
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        try:
+            # Follow this reader's timeout -> compiler -> cc1plus, inside its private rebuild.
+            deadline = time.monotonic() + 60
+            while True:
+                self.assertIsNone(reader.poll(), "reader exited before independent compilation")
+                group = []
+                pid = reader.pid
+                try:
+                    for _ in range(3):
+                        children = Path(f"/proc/{pid}/task/{pid}/children").read_text().split()
+                        if not children:
+                            break
+                        pid = int(children[0])
+                        group.append(pid)
+                    cwd = Path(f"/proc/{pid}/cwd").readlink()
+                    if (len(group) == 3 and cwd.parent.name.startswith("chord-rebuild.") and
+                            Path(f"/proc/{pid}/comm").read_text().strip() == "cc1plus"):
+                        break
+                except FileNotFoundError:
+                    pass  # A short-lived probe exited between observations.
+                self.assertLess(time.monotonic(), deadline, "active rebuild was never observed")
+                time.sleep(0.01)
+            pgid = os.getpgid(pid)
+            self.assertEqual(pgid, group[0])
+            reader.terminate()
+            output, _ = reader.communicate(timeout=6)
+        finally:
+            if reader.poll() is None:
+                reader.kill()
+                reader.wait()
+        print("TERM during independent compile", cwd, group, reader.returncode, output.strip())
+        self.assertNotEqual(reader.returncode, 0)
+        self.assertIn("Independent verification interrupted", output)
+        self.assertNotIn("Verified Linux subset", output)
+        with self.assertRaises(ProcessLookupError):
+            os.killpg(pgid, 0)
+        self.assertFalse(any(Path(f"/proc/{p}").exists() for p in group))
+        self.assertFalse(cwd.parent.exists())
+        self.assertEqual(digest(run.with_name("run.sha256")), receipt)
+        self.assertEqual(run.with_name("run.sha256").read_text(), digest(run) + "\n")
 
     def test_changed_records(self):
         for section, key, value in (("compiler_inputs", "system", {}), ("rules", "render_demo.d", {}),

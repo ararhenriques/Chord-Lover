@@ -83,14 +83,24 @@ fi
 """)
     command("git", "config", "--global", "core.attributesFile", home / "attributes", env=env)
     command("git", "config", "--global", "filter.review.smudge", f"bash {script} %f", env=env)
-    build = work / "smudge"
-    for state in ("absent", "cached"):
-        log = configure(build, reject="dirty inputs", env=env)
-        require("REVIEW_EVALUATED" in (build / "_deps/godot_cpp-src/CMakeLists.txt").read_text(),
-                "filter injection did not run")
-        require("REVIEW_EVALUATED" not in log and not (build / "godot_cpp-inputs.json").exists(),
-                "evaluated or published invalid input")
-        print("rejected smudged", state)
+    for name, flags in (("godot_cpp", []), ("oboe", ["-DANDROID=ON", overrides[0]])):
+        build = work / ("smudge-" + name)
+        source = build / "_deps" / (name + "-src")
+        for state in ("absent", "cached"):
+            failures = set(build.glob(".verification-*/failure.txt"))
+            if state == "cached":
+                git(source, "update-index", "--assume-unchanged", "CMakeLists.txt")
+            log = configure(build, *flags, reject="Private failed verification at", env=env)
+            failure, = set(build.glob(".verification-*/failure.txt")) - failures
+            reason = failure.read_text()
+            require("CMakeLists.txt" in reason and reason.startswith(("dirty inputs:", "modified bytes:")),
+                    f"unexpected dependency refusal: {reason}")
+            require("REVIEW_EVALUATED" in (source / "CMakeLists.txt").read_text(),
+                    "filter injection did not run")
+            require("REVIEW_EVALUATED" not in log and not list(build.glob("*-inputs.json"))
+                    and not list((build / "_deps").glob("*-build")),
+                    "evaluated or published invalid input")
+            print("rejected smudged", name, state, reason)
 
 
 def sample(build, project, pinned):
