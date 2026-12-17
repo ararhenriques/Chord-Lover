@@ -48,7 +48,7 @@
   ],
   "properties": {
     "schema": {
-      "const": 1,
+      "const": 2,
       "description": "Integer format version. Change only through a reviewed schema revision."
     },
     "repository": {
@@ -257,6 +257,27 @@
   ],
   "allOf": [
     {
+      "if": { "properties": { "revision": { "const": 1 } } },
+      "then": {
+        "properties": {
+          "status": { "const": "intake" },
+          "claimant": { "type": "null" },
+          "coordination": { "properties": { "predecessor": { "type": "null" }, "grant": { "type": "null" } } },
+          "latestTransition": { "properties": { "from": { "type": "null" }, "to": { "const": "intake" } } }
+        }
+      },
+      "else": {
+        "properties": {
+          "coordination": { "properties": { "predecessor": { "$ref": "#/$defs/predecessor" } } },
+          "latestTransition": { "properties": { "from": { "$ref": "#/$defs/status" } } }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "status": { "const": "done" }, "latestTransition": { "properties": { "from": { "const": "verification" } } } } },
+      "then": { "properties": { "reopen": { "$ref": "#/$defs/reopenRecord" } } }
+    },
+    {
       "if": { "properties": { "status": { "const": "blocked" } }, "required": ["status"] },
       "then": { "properties": { "block": { "$ref": "#/$defs/blockRecord" } } }
     },
@@ -270,7 +291,20 @@
     },
     {
       "if": { "properties": { "status": { "const": "done" } }, "required": ["status"] },
-      "then": { "properties": { "completion": { "$ref": "#/$defs/completionRecord" } } }
+      "then": {
+        "properties": {
+          "completion": { "$ref": "#/$defs/completionRecord" },
+          "latestTransition": { "properties": { "from": { "enum": ["merged-awaiting-verification", "verification"] } } },
+          "checks": {
+            "items": {
+              "if": { "properties": { "mandatory": { "const": true } } },
+              "then": { "properties": { "status": { "const": "passed" }, "runIds": { "minItems": 1 }, "evidenceRefs": { "minItems": 1 } } }
+            }
+          },
+          "evidence": { "minItems": 1 }
+        }
+      },
+      "else": { "properties": { "completion": { "type": "null" } } }
     }
   ],
   "$defs": {
@@ -559,13 +593,17 @@
     "evidenceRecord": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["runId", "kind", "candidateId", "checkIds", "result", "observedAt", "operator", "sourceSha", "artifacts", "references", "limitations"],
+      "required": ["runId", "runRef", "evidenceId", "manifestDigest", "kind", "candidateId", "checkIds", "result", "observedAt", "operator", "sourceSha", "artifacts", "references", "limitations"],
       "properties": {
+        "runRef": { "$ref": "#/$defs/reference" },
+        "evidenceId": { "$ref": "#/$defs/reference" },
+        "manifestDigest": { "$ref": "#/$defs/digest" },
         "runId": { "type": "string", "minLength": 1 },
-        "kind": { "type": "string", "minLength": 1 },
+        "kind": {"enum": ["source-inspection", "automated-test", "build", "native-render", "godot-interface", "android-device", "performance", "musical-correctness", "human-listening", "human-usability", "independent-review", "owner-decision"]},
         "candidateId": { "type": "string", "minLength": 1 },
         "checkIds": {
           "type": "array",
+          "maxItems": 1,
           "minItems": 1,
           "items": { "type": "string", "minLength": 1 },
           "uniqueItems": true
@@ -580,6 +618,7 @@
         },
         "references": {
           "type": "array",
+          "maxItems": 1,
           "minItems": 1,
           "items": { "$ref": "#/$defs/reference" },
           "uniqueItems": true
@@ -594,12 +633,11 @@
     "issueIdentity": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["number", "nodeId", "url", "bodyDigest"],
+      "required": ["number", "nodeId", "url"],
       "properties": {
         "number": { "type": "integer", "minimum": 1 },
         "nodeId": { "type": "string", "minLength": 1 },
-        "url": { "type": "string", "format": "uri" },
-        "bodyDigest": { "$ref": "#/$defs/digest" }
+        "url": { "type": "string", "format": "uri" }
       }
     },
     "term": {
@@ -619,19 +657,11 @@
     "operation": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "intentRef", "predecessorReceiptHash", "expectedDigest", "reason", "state"],
+      "required": ["id", "intentRef", "reason"],
       "properties": {
         "id": { "type": "string", "minLength": 1 },
         "intentRef": { "$ref": "#/$defs/reference" },
-        "predecessorReceiptHash": {
-          "oneOf": [
-            { "$ref": "#/$defs/digest" },
-            { "type": "null" }
-          ]
-        },
-        "expectedDigest": { "$ref": "#/$defs/digest" },
-        "reason": { "type": "string", "minLength": 1 },
-        "state": { "enum": ["pending", "confirmed", "rejected"] }
+        "reason": { "type": "string", "minLength": 1 }
       }
     },
     "grant": {
@@ -649,7 +679,7 @@
         "carriedByRevision": { "type": "integer", "minimum": 1 }
       }
     },
-    "receipt": {
+    "predecessor": {
       "type": "object",
       "additionalProperties": false,
       "required": ["reference", "digest", "revision", "confirmedAt"],
@@ -663,7 +693,7 @@
     "coordination": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["issue", "term", "operation", "grant", "lastReceipt"],
+      "required": ["issue", "term", "operation", "grant", "predecessor"],
       "properties": {
         "issue": { "$ref": "#/$defs/issueIdentity" },
         "term": { "$ref": "#/$defs/term" },
@@ -674,13 +704,13 @@
             { "type": "null" }
           ]
         },
-        "lastReceipt": { "$ref": "#/$defs/receipt" }
+        "predecessor": { "oneOf": [{ "$ref": "#/$defs/predecessor" }, { "type": "null" }] }
       }
     },
     "transition": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["from", "to", "actor", "at", "reason", "documentationRefs", "receiptRef"],
+      "required": ["from", "to", "actor", "at", "reason", "documentationRefs"],
       "properties": {
         "from": {
           "oneOf": [
@@ -697,8 +727,7 @@
           "minItems": 1,
           "items": { "$ref": "#/$defs/reference" },
           "uniqueItems": true
-        },
-        "receiptRef": { "$ref": "#/$defs/reference" }
+        }
       }
     },
     "blockRecord": {

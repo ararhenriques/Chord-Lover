@@ -2,18 +2,19 @@
 
 **[Decision needed · recipient · due gate]**
 
-[CL ID @ revision / candidate / criterion / check / run] · [result, holds and safe manifest reference]
+[CL ID @ revision / candidate / criterion / check / runId / evidenceId] · [result, holds and safe manifest reference]
 
-Copy the JSON into a new record for one check. Replace the illustrative values, record the actual source and operator, and preserve the synthetic flag for exercises. Assign fresh evidence/run IDs as described in [evidence management](../EVIDENCE_MANAGEMENT.md#issue-and-read-a-manifest). Issue the final JSON as UTF-8, compute its SHA-256 over exact bytes, including any final newline, and record that digest in separate reviewed history. Validate with the [schema](../EVIDENCE_SCHEMA.json).
+Copy the JSON into a new record for one check. Replace the illustrative values, record the actual source and operator, and preserve the synthetic flag for exercises. Keep the execution’s runId and runRef across its checks. Assign a fresh evidenceId and manifestRef per observation. Give retries and independent runs fresh execution identities and link priorEvidence as described in [evidence management](../EVIDENCE_MANAGEMENT.md#issue-and-read-a-manifest). Issue the final JSON as UTF-8, compute its SHA-256 over exact bytes, including any final newline, and record that digest in separate reviewed history. Validate with the [schema](../EVIDENCE_SCHEMA.json).
 
 **Filled synthetic template.** This is the pitch-list example in the [walkthrough](../HANDOFF_EXAMPLES.md#synthetic-candidate-packet). Its hashes for input and output describe the literal demonstration strings. The commit-like values, candidate, task and custody locators are invented. The exercise supplies no product observation.
 
 ```json
 {
-  "schema": 1,
+  "schema": 2,
   "synthetic": true,
   "evidenceId": "SYN-CL-9023-E01",
   "runId": "SYN-CL-9023-R01",
+  "runRef": "synthetic://CL-9023/runs/R01",
   "manifestRef": "synthetic://CL-9023/E01",
   "task": {
     "repository": "ararhenriques/Chord-Lover",

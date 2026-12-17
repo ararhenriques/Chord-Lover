@@ -23,7 +23,42 @@ git rev-parse HEAD 'HEAD^{tree}'
 ```
 
 - [ ] Record the full base, tree, target, task revision and session. Use the [private layout](WORKSPACE_MANAGEMENT.md#directory-contract). Inventory tool versions, free disk, actual inputs and supported lane. Keep provisioning separate. Reserve enough space to retain failed and repeated runs. Bind work to the named candidate before checks.
-- [ ] The rootless `bash scripts/cloud-setup.sh --audit` at this base exercises committed native code, WAV and compatible Godot suites. It skips smoke and recordings on Linux. For an affected build wait for independent Phase 7.2 provenance disposition. For an authorized check account for every exit, diagnostic and skip, then stage a durable handoff before leaving the session.
+- [ ] Use the Linux replay below for supported checks. Preserve failed runs and record all skips. Keep the [accepted scope](ENVIRONMENT_REVERIFICATION_3.md) and [other platform obligations](ENVIRONMENT_CAPABILITY_MATRIX.md) separate.
+
+## Verify the Linux candidate
+
+- [ ] Follow [environment provenance](ENVIRONMENT_PROVENANCE.md) on a private rootless Linux host. Review scripts and verify the pinned compiler and Godot hashes first. Use a fresh complete LF source clone with canonical HTTPS origin, full history, no shared Git directory, alternates, shallow or partial checkout, replacements, grafts, overrides, filters or inherited outputs. Inspect ignored and untracked files. Preserve unexpected work and stop. Never invoke the no-argument installer for verification.
+- [ ] Independently obtain the short target branch, full current target SHA, exact assigned candidate commit and tree. For a main baseline the two commits coincide. For a stack use its actual destination. Fetch and select the named candidate in the clean clone first. Never derive the assignment from local HEAD. Set `CHORD_TARGET`, `CHORD_BASE`, `CHORD_CANDIDATE` and `expected_tree` from those pins. Run this Bash block from the clone root.
+
+```bash
+set -euo pipefail
+: "${CHORD_TARGET:?assigned destination}" "${CHORD_BASE:?assigned target SHA}"
+: "${CHORD_CANDIDATE:?assigned commit}" "${expected_tree:?assigned tree}"
+export CHORD_TARGET CHORD_BASE CHORD_CANDIDATE
+test "$(id -u)" != 0
+test "$(git remote get-url origin)" = https://github.com/ararhenriques/Chord-Lover.git
+git fetch --no-tags origin "refs/heads/$CHORD_TARGET:refs/remotes/origin/$CHORD_TARGET"
+advertised=$(git ls-remote --exit-code origin "refs/heads/$CHORD_TARGET")
+test "${advertised%%[[:space:]]*}" = "$CHORD_BASE"
+test "$(git rev-parse "refs/remotes/origin/$CHORD_TARGET^{commit}")" = "$CHORD_BASE"
+test "$(git rev-parse HEAD)" = "$CHORD_CANDIDATE"
+test "$(git rev-parse 'HEAD^{tree}')" = "$expected_tree"
+git merge-base --is-ancestor "$CHORD_BASE" "$CHORD_CANDIDATE"
+python3 -B scripts/provenance.py
+bash scripts/cloud-setup.sh --audit
+```
+
+- [ ] Use the exact published `/tmp/chord-audit.*/run.json` path printed by this invocation. Keep it private. In the same shell, tool environment and checkout set `record` to that literal path. Never select the newest directory, a pending file or a previous success.
+
+```bash
+: "${record:?printed run.json path}"
+python3 -B scripts/audit_checks.py "$record"
+sha256sum "$record"
+cat "${record%/*}/run.sha256"
+```
+
+- [ ] Require both commands and standalone verification to succeed. Compare SHA-256 with the adjacent receipt and retain the original ID and digest separately for independent review. Inspect complete state, recorded target, fetched and advertised base, candidate/head, tree, source file manifest and digest, verified compiler inputs, generated files, logs, exits, diagnostics and artifact hashes. Require native, render/WAV, import and compatible Godot checks to pass. Smoke and recordings skip for absent Linux mapping only. Keep Windows and device gates open. Retain the entire run including failures under [custody rules](ARTIFACT_RETENTION.md).
+- [ ] Before handoff and integration refetch main and the actual target, compare live advertisements, candidate and dependency history. On movement stop approval and [reconcile drift](#reconcile-an-outdated-development-branch). Repeat on the newly assigned combined candidate and actual final integration.
 
 ## Start a Windows assignment
 
@@ -47,7 +82,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Branch creation failed' }
 git rev-parse HEAD 'HEAD^{tree}'
 ```
 
-- [ ] For a trusted linked checkout, use `git worktree list --porcelain` and, in place of switching the existing checkout, `git worktree add -b $TaskBranch $NewPath $ExpectedBase` after checking the path and branch are unused. Compare the new checkout's HEAD with the assignment. Use a complete independent clone for the proposed Phase 7.2 provenance replay.
+- [ ] For a trusted linked checkout, use `git worktree list --porcelain` and, in place of switching the existing checkout, `git worktree add -b $TaskBranch $NewPath $ExpectedBase` after checking the path and branch are unused. Compare the new checkout's HEAD with the assignment. Use a complete independent clone for Phase 7.2 provenance replay.
 - [ ] For integration runs confirm x64 Godot 4.7, toolchain and pinned bindings, actual loaded DLL path/hash, registered `ChordSynthStream` and processing mixer. Probe private temp, imports and `user://`. Capture gesture, icon, sound designer, smoke and recordings separately through shutdown. For recording, metadata, export, audio lifecycle or player-piano changes, execute the Windows command in [AGENTS.md](../../AGENTS.md) in the isolated project with the approved executable available at the expected path. Verify advancing saved WAV, synchronized highlights, event-only fallback and legacy audio-only progress. When an Android device is connected, add the on-device playback check after installing the updated APK.
 
 ## Prepare an independent review
@@ -66,6 +101,7 @@ git diff --name-status "$expected_base" HEAD
 git diff --check "$expected_base" HEAD
 ```
 
+- [ ] A historical fork explains a draft diff only. Use `git merge-base "$expected_base" "$expected_head"` to locate it. If current target ancestry fails above, stop. Preserve the old head and have the assigned integrator build a fresh descendant from the verified destination and authorized heads in order. Obtain fresh pins and [verify that combined candidate](#verify-the-linux-candidate).
 - [ ] Review the complete diff, inputs, indirect consumers and first failures. Reproduce the required checks privately. Bind findings, results and limitations to this candidate. Use a separate review branch only for tracked findings. Return drift or missing required evidence to coordination.
 
 ## Coordinate two simultaneous assignments
@@ -92,6 +128,6 @@ git diff --check "$expected_base" HEAD
 ## Complete a workspace handoff
 
 - [ ] Lead with task/revision, candidate and decision needed, named recipient and due gate. Include scope/exclusions, requirements or phase authority, target/base, source/tree, PR, commit range, changed paths, dependency/checklist digests and reservations.
-- [ ] Attach criterion-by-criterion expected and actual outcomes, negative controls, lane, run ID, exit through shutdown, hashes and retained references. Name first failures, missing checks, findings, lessons, risks, next operator and restart condition.
+- [ ] Attach criterion-by-criterion expected and actual outcomes, negative controls, lane, run ID and reference, observation ID, manifest and digest, exit through shutdown, hashes and retained references. Name first failures, missing checks, findings, lessons, risks, next operator and restart condition.
 - [ ] Stop editing. Inventory staged, unstaged, untracked, ignored and unpushed work and all device/branch holds. Transfer only authorized contents through approved custody. Keep restricted bytes and personal identifiers out of the PR.
 - [ ] Recipient fetches exact refs, verifies retrievability and hashes against the independent anchor, and acknowledges or returns specific gaps. Record grant disposition and separate evidence holds. Keep the workspace while any mandatory or unique material lacks verified custody. Apply the [retirement decision](WORKSPACE_LIFECYCLE.md#retirement-decision).

@@ -1,20 +1,21 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Chord Lover check evidence, version 1",
+  "title": "Chord Lover check evidence, version 2",
   "description": "One criterion-mapped check observation or gap. Hash the issued bytes and keep the anchor separately.",
   "type": "object",
   "additionalProperties": false,
   "required": [
-    "schema", "synthetic", "evidenceId", "runId", "manifestRef", "task", "candidate",
+    "schema", "synthetic", "evidenceId", "runId", "runRef", "manifestRef", "task", "candidate",
     "check", "kind", "basis", "provenance", "auditClasses", "observedAt", "operator",
     "environment", "fixtures", "outcome", "result", "exitCode", "limitations",
     "artifacts", "priorEvidence", "applicability", "custody"
   ],
   "properties": {
-    "schema": { "const": 1 },
+    "schema": { "const": 2 },
     "synthetic": { "type": "boolean" },
     "evidenceId": { "$ref": "#/$defs/text" },
     "runId": { "$ref": "#/$defs/text" },
+    "runRef": { "$ref": "#/$defs/text" },
     "manifestRef": { "$ref": "#/$defs/text" },
     "task": {
       "type": "object",
@@ -163,7 +164,7 @@
   "allOf": [
     {
       "if": { "properties": { "result": { "enum": ["skipped", "blocked"] } } },
-      "then": { "required": ["gapReason"] }
+      "then": { "required": ["gapReason"], "properties": { "exitCode": { "type": "null" } } }
     },
     {
       "if": { "properties": { "result": { "enum": ["pass", "fail"] } } },

@@ -20,7 +20,7 @@ The proposed paths follow the [repository map](INFRASTRUCTURE_ARCHITECTURE.md#re
 
 ## Interfaces to the provisional phases
 
-The following references identify the exact interfaces examined. Reconcile them with accepted versions before integration.
+The table identifies the historical draft inputs. For this candidate use the [current task schema](TASK_SCHEMA.json), [workspace lifecycle](WORKSPACE_LIFECYCLE.md) and [evidence schema](EVIDENCE_SCHEMA.json). Resolve each evidenceId to its own manifest digest and the shared execution via runId/runRef.
 
 | Proposal | What a knowledge record reads and returns |
 |---|---|

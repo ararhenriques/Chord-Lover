@@ -4,7 +4,7 @@
 
 [CL ID @ revision / previous state / candidate/stage] · [blocked check, finding or decision ref] · [sender → recipient]
 
-- **Impact.** [Objective/authority, attempted step, expected and observed, run/manifest, affected tasks and consumers, stopped actions.]
+- **Impact.** [Objective/authority, attempted step, expected and observed, runId/runRef, evidenceId and anchored manifest reference, affected tasks and consumers, stopped actions.]
 - **Resume when.** [Observable restart condition, needed capability/approval and next operator. Identify work safe under existing authority.]
 - **Recoverable work.** [Branch/PR, start/end SHA/tree, target tip, staged/unstaged/untracked/ignored/unpushed inventory, hashed snapshot and limitations.]
 - **Ownership.** [Worker stop acknowledgement, grant withdrawal or other disposition, pending writes/processes, holds for devices/paths/fixtures/failure logs, custodian, outstanding consumer acknowledgement.]

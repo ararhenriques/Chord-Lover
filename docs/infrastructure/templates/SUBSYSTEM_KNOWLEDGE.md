@@ -12,7 +12,7 @@
 
 | Behavioral guarantee or performance consideration | Authority or observed evidence | Verification and limits |
 |---|---|---|
-| [invariant, timing/resource assumption] | [OD/V2, ADR/lesson, source or measured candidate, distinguishing intent from observation] | [relevant test/case, check/lane, fixture, run/manifest, supported conditions, unknowns] |
+| [invariant, timing/resource assumption] | [OD/V2, ADR/lesson, source or measured candidate, distinguishing intent from observation] | [relevant test/case, check/lane, fixture, runId/runRef, evidenceId and anchored manifest reference, supported conditions, unknowns] |
 
 - **Known limitations and failed approaches.** [Conditions, first evidence, exceptions and reviewed lesson ID.]
 - **Outstanding findings.** [Original finding ID, task/revision or PR, affected criterion, accountable role and next check.]

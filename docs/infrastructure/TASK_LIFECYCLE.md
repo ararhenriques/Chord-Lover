@@ -28,7 +28,7 @@ flowchart LR
     C --> A[Active]
     A --> RV[Review]
     RV --> V[Verification]
-    V --> M[Merged awaiting verification]
+    V -->|proposed and owner merged| M[Merged awaiting verification]
     M --> D[Done]
     D --> O[Reopened]
     M --> O
@@ -39,7 +39,8 @@ flowchart LR
     C --> B
     A --> B
     O --> R
-    O --> V
+    O -->|unchanged integrated evidence only| V
+    V -->|reassessment only| D
     B --> I
     B --> R
     B --> RV
@@ -74,11 +75,11 @@ The diagram shows normal routes, not authorization by itself. An emergency block
 
 ## Normal transitions
 
-Every transition requires an authorized Issue-body revision, an intent recorded before the write, exact fenced-byte digest verification after readback, no intervening unexplained edit, and an authenticated receipt chained to the current term. A label, board move, Issue close, PR action, commit, or receipt without matching task content is insufficient.
+Apply the [external intent, receipt and independent anchor sequence](TASK_MANAGEMENT.md#receipt-sequence). Every transition requires an authorized Issue-body revision, an intent recorded before the write, exact fenced-byte digest verification after readback, no intervening edit, and an authenticated receipt chained to the current term. A label, board move, Issue close, PR action, commit, or receipt without matching task content is insufficient.
 
 | Transition | Prerequisites | Responsible roles | Required documentation |
 |---|---|---|---|
-| Create → `intake` | Original Issue number is known; `id` equals `CL-<number>`; base SHA and repository are verified; objective is observable; at least one product requirement or phase authority is cited. | Owner confirms intake; Coordinator writes and receipts revision 1. | Human summary; complete canonical JSON; Issue node ID and URL; term, operation and receipt; scope draft; exclusions; questions; source identity. |
+| Create → `intake` | Original Issue number is known; `id` equals `CL-<number>`; base SHA and repository are verified; objective is observable; at least one product requirement or phase authority is cited. | Owner confirms intake; Coordinator writes and receipts revision 1. | Human summary; complete canonical JSON; Issue node ID and URL; term, operation, null predecessor and external receipt; scope draft; exclusions; questions; source identity. |
 | `intake` → `ready` | Requirements QA approves scope, criteria, lanes, negative controls, deliverables and responsibility split; reviewer and verifier are distinct and available; all dependency pins authenticate to current valid `done` bundles; capabilities are available; no blocking question remains. | Requirements QA recommends; Coordinator rechecks graph and receipts transition. | Reviewed checklist; dependency and reverse-index snapshot; capability assessment; actor separation; question dispositions; resource plan. |
 | `ready` → `claimed` | Current term and chain tip match; target base is current; dependency graph is acyclic and valid; resources have no conflict; one writer operation is in flight; candidate/checklist and dependency snapshot are frozen. | Coordinator only. | Never-reused grant ID; worker session; dispatch revision; scope digest; expiry within term; candidate ID and checklist digest; reservations; operation intent and receipt. |
 | `claimed` → `active` | Worker positively acknowledges the exact grant; current Issue bytes, receipt tip, term, candidate, dependencies, source and reservations still match; grant is unexpired and carried into the new revision; live supervised go-ahead is given for this action. | Claimant acknowledges; Coordinator validates and receipts. | Acknowledgement; active grant; current-source and graph checks; transition receipt. |
@@ -98,8 +99,9 @@ Every transition requires an authorized Issue-body revision, an intent recorded 
 | `blocked` → `reopened` | A previously accepted or completed bundle was found invalid during containment. | QA/boundary owners assess; Coordinator propagates. | Reopen record and invalidation propagation described below. |
 | `review` or `verification` → `blocked` | A finding, failed check, drift, missing evidence, or changed dependency prevents approval. Any edit requires a fresh grant; there is no direct backward transition to `active`. | Reviewer/verifier reports; Coordinator blocks. | Finding IDs; failed evidence; candidate disposition; repair restart condition. |
 | `merged-awaiting-verification` or `done` → `reopened` | Final verification fails, evidence is withdrawn/lost, an approval is superseded, a dependency reopens, or an intervening invalidation is discovered. Old completion cannot be relabelled current. | Independent verifier or custodian reports; Coordinator and QA/boundary owners propagate; owner and consumers are notified. | Invalidated bundle references; failed evidence; quarantine; direct/indirect impacts; descendant acknowledgement plan; required repeats. |
-| `reopened` → `ready` | Code, criteria, target, dependency pins, or scope must change. A new candidate and dispatch will be required. | QA/boundary impact review; Requirements QA; Coordinator. | Impact assessment; refreshed authorities/criteria; supersession links; new checklist and dependency plan. |
-| `reopened` → `verification` | Evidence-only reassessment can use the confirmed integrated SHA. Independent impact review shows no source or tree change and defines required repeats; all descendant invalidations remain contained. | QA/boundary owners recommend; independent verifier accepts; Coordinator receipts. | Confirmed integrated commit/tree; applicability review; replacement dependency pins; fresh verification plan. No merge record is invented. |
+| `reopened` → `ready` | Code, criteria, target or scope must change, or refreshed dependencies require implementation work. A new candidate and dispatch will be required. | QA/boundary impact review; Requirements QA; Coordinator. | Impact assessment; refreshed authorities/criteria; supersession links; new checklist and dependency plan. |
+| `reopened` → `verification` | Evidence-only reassessment requires the recorded owner integration and unchanged integrated SHA/tree. A reviewed verification-only redispatch may refresh dependency pins, checklist digest and candidate ID without a worker grant. Independent impact review shows no source or tree change and defines required repeats; all descendant invalidations remain contained. | QA/boundary owners recommend; independent verifier accepts; Coordinator receipts. | Confirmed integrated commit/tree; applicability review; replacement dependency pins; fresh verification plan. No merge record is invented. |
+| `verification` → `done` (integrated reassessment only) | Trace this verification to a receipted reopening, complete invalidation and impact review. Confirm the original integration still applies. Require the same final controls as `merged-awaiting-verification` → `done`, including replacement evidence on that exact SHA/tree and renewed approvals for the whole current bundle. A proposed candidate can never use this edge. | Independent reviewer renews review, separate verifier issues fresh final disposition, Coordinator alone receipts completion. | Retain `reopen`, original merge and invalidated completion references, new manifests and approvals, graph checkpoint and new completion revision. Zero new merges. |
 | Any nonterminal state → `cancelled` | Authorized cancellation is recorded; work stops; consumers and reservations are assessed; outstanding writes are drained; branches and evidence are retained or disposed under approved policy. Material scope or product cancellation requires owner authority. | Coordinator records; owner or delegated authority decides within documented bounds; independent impact review where dependants exist. | Cancellation authority, reason and impact review; positive stop; grant and resource disposition; consumer notifications; retained evidence. |
 
 ## Reopening and downstream invalidation
@@ -114,6 +116,8 @@ Reopening, withdrawal, supersession or evidence loss invalidates the old depende
 6. Restore validity in prerequisite order with replacement evidence, independent re-verification even at unchanged SHA, a new disposition and a new `done` revision.
 7. Redispatch consumers with fresh pins and renew approvals against the entire replacement bundle. Never erase the invalid interval.
 
+Archive every earlier receipted payload, completion, disposition, approval and failure. Clear `completion` outside `done`. On reassessment link the prior integrated record through `reopen.invalidatedBundleRefs`, retain the evidence-only authorization across verification, and bind `completion.completedRevision` to the new Issue revision. Compare the final tree and commit to the actual integration record. Require every mandatory lane and control, applicable owner decisions, custody and current recursive pins again. A missing acknowledgement, stale export, changed implementation or unexplained drift forbids the shortcut. Keep quarantined on failure. Source repair follows fresh implementation dispatch and owner integration.
+
 ## Checklist or candidate changes
 
 - A reviewed acceptance-criterion, lane, negative-control, authority, scope, target, dependency or actor change creates a new task revision, freezes the current grant, and requires a new checklist digest and candidate. Prior failures remain in history.
@@ -126,7 +130,7 @@ Reopening, withdrawal, supersession or evidence loss invalidates the old depende
 Each transition revision retains or links:
 
 - repository, immutable Issue identity, task ID, schema and revision;
-- current term/session, actor, operation intent, predecessor receipt, exact body digest, readback and receipt;
+- current term/session, actor, operation intent, predecessor receipt, external intent digest, readback, receipt and independent anchor;
 - old and new state, reason, UTC time, grant action and reservations;
 - base, candidate, target and dependency snapshot;
 - criteria, checks, findings, evidence and unanswered questions affected by the change;

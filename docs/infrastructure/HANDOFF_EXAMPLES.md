@@ -35,6 +35,8 @@ This proposed task excerpt defines the join keys used in the manifest. It is a f
 }
 ```
 
+For a Linux suite, take the original UUID and safe run locator from one published Phase 7.2 execution. The native row uses `checkIds=["native"]`, observation E-native, manifest M-native and result pass. The smoke row uses `checkIds=["smoke"]`, E-smoke, M-smoke and result skipped with reason “no Linux mapping”. Both cite the same run. Retrieve each manifest by its own reference, check its anchored digest and compare the original check separately. The unsupported smoke skip is permitted only for this Linux subset. Windows remains due. A retry or independent verification uses a new execution linked to the applicable original observation.
+
 ## 1. Developer transfers completed work
 
 **Dev → Reviewer · accept the proposed diff for review.** CL-9023 r8, SYN-C1. Dev reports the fixture and pitch-list interface implemented, cites AC-PITCH, CHK-PITCH, R01/E01 and holds the input and first output. One triad and its wrong-third control were compared. Coverage of other voicings is outside this check. Reviewer fetches the exact diff, retrieves the bytes, verifies the anchor and acknowledges receipt. Coordinator spends the worker grant on review submission. Independent review and QA dispositions are pending.

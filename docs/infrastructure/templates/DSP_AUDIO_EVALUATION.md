@@ -2,7 +2,7 @@
 
 **[Decision needed · DSP operator → recipient · due gate]**
 
-[CL ID @ revision / candidate, source and tree / criterion and check IDs] · [run/manifest ref]
+[CL ID @ revision / candidate, source and tree / criterion and check IDs] · [runId/runRef, evidenceId and anchored manifest reference]
 
 - **Musical stimulus.** [Chord/voicing/event sequence, seed, patch/sample hashes, dry reference, timing and approved oracle or open musical policy.]
 - **Signal path.** [Renderer/device, rate, channels, buffer, route, monitor vs capture, gain match and processing on/off. Link tool versions and exact repeat procedure.]

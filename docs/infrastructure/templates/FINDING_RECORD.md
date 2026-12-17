@@ -5,7 +5,7 @@
 [CL ID @ revision / candidate, SHA and stage] · [criterion, requirement or phase, subsystem/path] · [status and latest assessment]
 
 - **Discrepancy and impact.** [Expected, observed, consequence, affected users/consumers, cause confidence, scope and limitations.]
-- **Reproduction.** [Environment/lane, fixtures, steps, negative control, expected/actual result and run/manifest IDs. For missing proof, name the absent evidence and how to obtain it.]
+- **Reproduction.** [Environment/lane, fixtures, steps, negative control, expected/actual result and runId/runRef, evidenceId and anchored manifest reference. For missing proof, name the absent evidence and how to obtain it.]
 - **Disposition requested.** [Correct/investigate/defer/duplicate/exception, rationale, accountable operator, required next action and restart condition. Link any owner decision.]
 - **Resolution proposed.** [Repair candidate or replacement proof, original failure, regression and rerun, affected consumers and residual risk.]
 - **Independent closure assessment.** [Assessor/time, checked SHA, independent retest and observed result, close/return/reopen, rationale and remaining follow-up. Leave pending until assessed.]

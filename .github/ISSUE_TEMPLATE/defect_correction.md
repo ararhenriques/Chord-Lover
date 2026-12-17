@@ -24,11 +24,11 @@ assignees: ""
 
 ## Canonical task record
 
-The JSON below is syntactically valid but deliberately fails the canonical schema until all placeholders, zero values, source identity, actors, term, digest and receipt data are replaced. Keep exactly one JSON block. See [task management](../../docs/infrastructure/TASK_MANAGEMENT.md), [schema](../../docs/infrastructure/TASK_SCHEMA.json) and [lifecycle](../../docs/infrastructure/TASK_LIFECYCLE.md).
+The JSON below is syntactically valid but deliberately fails the canonical schema until all placeholders, zero values, source identity, actors, term and prior history tip are supplied. Leave predecessor and grant null for intake. Keep the intended digest, readback receipt and independent anchor outside this payload. For later evidence index each observation by evidenceId and anchored manifest digest, sharing runId and runRef only within one execution. Keep exactly one JSON block. See [task management](../../docs/infrastructure/TASK_MANAGEMENT.md), [schema](../../docs/infrastructure/TASK_SCHEMA.json) and [lifecycle](../../docs/infrastructure/TASK_LIFECYCLE.md).
 
 ```json
 {
-  "schema": 1,
+  "schema": 2,
   "repository": "ararhenriques/Chord-Lover",
   "id": "CL-ISSUE_NUMBER",
   "revision": 1,
@@ -150,8 +150,7 @@ The JSON below is syntactically valid but deliberately fails the canonical schem
     "issue": {
       "number": 0,
       "nodeId": "REPLACE_WITH_IMMUTABLE_ISSUE_NODE_ID",
-      "url": "https://github.com/ararhenriques/Chord-Lover/issues/ISSUE_NUMBER",
-      "bodyDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+      "url": "https://github.com/ararhenriques/Chord-Lover/issues/ISSUE_NUMBER"
     },
     "term": {
       "number": 0,
@@ -169,18 +168,10 @@ The JSON below is syntactically valid but deliberately fails the canonical schem
     "operation": {
       "id": "REPLACE_WITH_UNIQUE_OPERATION_ID",
       "intentRef": "REPLACE_WITH_INTENT_REFERENCE",
-      "predecessorReceiptHash": null,
-      "expectedDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "reason": "Owner-confirmed intake revision 1.",
-      "state": "pending"
+      "reason": "Owner-confirmed intake revision 1."
     },
     "grant": null,
-    "lastReceipt": {
-      "reference": "REPLACE_WITH_CONFIRMED_RECEIPT_REFERENCE",
-      "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-      "revision": 1,
-      "confirmedAt": "1970-01-01T00:00:00Z"
-    }
+    "predecessor": null
   },
   "latestTransition": {
     "from": null,
@@ -194,8 +185,7 @@ The JSON below is syntactically valid but deliberately fails the canonical schem
     "reason": "Owner-confirmed intake.",
     "documentationRefs": [
       "REPLACE_WITH_INTAKE_REFERENCE"
-    ],
-    "receiptRef": "REPLACE_WITH_CONFIRMED_RECEIPT_REFERENCE"
+    ]
   },
   "block": null,
   "reopen": null,

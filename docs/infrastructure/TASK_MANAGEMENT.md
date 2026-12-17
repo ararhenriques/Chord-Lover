@@ -31,7 +31,7 @@ Never operate Git task files and GitHub Issues as simultaneous writable registri
 
 ## Canonical task record
 
-[TASK_SCHEMA.json](TASK_SCHEMA.json) is JSON Schema Draft 2020-12, schema version 1. It intentionally requires explicit empty arrays and `null` lifecycle records so omissions cannot be mistaken for review. The schema covers:
+[TASK_SCHEMA.json](TASK_SCHEMA.json) is JSON Schema Draft 2020-12, schema version 2. It intentionally requires explicit empty arrays and `null` lifecycle records so omissions cannot be mistaken for review. The schema covers:
 
 | Concern | Canonical fields |
 |---|---|
@@ -42,7 +42,7 @@ Never operate Git task files and GitHub Issues as simultaneous writable registri
 | Boundaries and dispatch | `scope`, `exclusions[]`, `paths[]`, `resources[]`, full `base`, frozen `candidate` and checklist/dependency digests |
 | Acceptance | `criteria[]`, `checks[]`, `deliverables[]`, `questions[]` with lanes, expected outcomes, negative controls, decision owners and deadlines/gates |
 | Results | `implementation[]`, `reviews[]`, `evidence[]` and `completion` with candidate-specific source, tree, runs, artifacts, findings, approvals and limitations |
-| Serialized authority | `coordination.issue`, `term`, `operation`, `grant`, `lastReceipt`, and `latestTransition` |
+| Serialized authority | `coordination.issue`, `term`, `operation`, `grant`, `predecessor`, and `latestTransition` |
 | Exceptional state | `block`, `reopen` and `cancellation` with causes, impact, restart or disposition records |
 
 Product tasks cite at least one specification requirement. Infrastructure tasks without a product row cite phase authority such as `INFRA-PLAN-7.3` and the exact plan section. Cross-cutting infrastructure may also cite V2-I-01 through V2-I-04 where applicable. A reference records applicability; citing an ID does not claim that it is satisfied.
@@ -59,7 +59,17 @@ Draft templates contain deliberately invalid placeholders such as `CL-ISSUE_NUMB
 
 Hash the exact UTF-8 bytes between the JSON fence lines, including the final line feed, with SHA-256. Do not parse and reserialize before hashing. The Issue identity stores the immutable node ID, number and URL. `id` must equal `CL-<Issue number>`. One JSON block must contain unique keys; ambiguous framing is rejected.
 
-Before each authorized edit the sole supervised Coordinator records an intent with the current term, unique operation ID, predecessor receipt hash, proposed next revision, expected body digest and reason. After one write, read back from origin, inspect edit history for intervening changes, verify the exact digest, then issue an authenticated chained receipt. A write without matching readback and receipt remains pending and authorizes nothing. Restored old bodies, duplicate operation IDs, revision gaps, unexplained edits, missing receipts or competing current terms freeze coordination.
+### Receipt sequence
+
+Follow [serialized manual assignment](INFRASTRUCTURE_ARCHITECTURE.md#serialized-manual-assignment) for every change, including recovery. Hold one owner-confirmed repository turn from the initial comparison through acknowledgement. Independently confirm term, authenticated parties, clock, history and latest tips. No competing session, delegated writer, concurrent operation or background retry is allowed.
+
+1. **Prepare payload.** Compare origin and complete edit history with the last authorized snapshot and external records. At owner-confirmed r1 use null `coordination.predecessor`, no grant and transition null → intake. Otherwise copy the previous confirmed **Issue receipt** locator, SHA-256 of its exact issued bytes, revision and confirmation time into `predecessor`. Advance that revision by one except for reviewed recovery. `term.historyTip` names the independently confirmed repository history **before** this operation. Reserve a unique operation ID and stable intent locator. Transition fields describe the proposed change. Any completion attestation locator is reserved in advance and unusable until confirmed.
+2. **Record intent separately.** Freeze the single payload, compute SHA-256 over all its fenced content bytes as above and retain those bytes. Append an external pending intent with repository, Issue node, CL ID, term/session, actor, UTC, operation ID, reason, grant action, predecessor hash and old revision (both null at creation), new revision and expected digest. Neither that digest nor the operation outcome nor a current receipt belongs inside the payload.
+3. **Write once.** Read the exact bytes back from origin and compare identity, revision, digest, bytes and complete history. Require exactly the intended edit. Even an intervening edit that was overwritten freezes the turn.
+4. **Confirm externally.** Only on success issue the authenticated receipt covering the same bindings and readback digest, edit reference and confirmation time. Keep the intent, readback, receipt bytes and snapshot. Independently anchor the new receipt hash and ordered repository history tip with the owner. Never edit the payload to confirm it. Release only after comparing the live Issue and confirmed chain with that anchor. Every gate repeats the live comparison, including outstanding intents, graph, reservations, grants and one-action supervised clearance.
+5. **Freeze on uncertainty.** Pending, conflicting, duplicate, missing, expired or replayed operations confer no authority. Retain reservations, obtain positive stops, drain and independently reconcile actual effects and all rejected revisions. A reviewed blocked recovery chains from the last trusted receipt above every attempted or observed revision. Confirm and checkpoint before redispatch. A stale export alone permits only read-only analysis.
+
+Version 1 examples and schemas remain in the pinned #20 and #22 commits. Keep their original bytes for historical review. Never reinterpret them as authorized v2 records.
 
 ## Responsibility and independence
 
@@ -119,7 +129,7 @@ A blocked record names the reason, responsible party, restart condition, prior s
 
 ## Lifecycle
 
-The complete state meanings, transition prerequisites, responsible roles and required documentation are in [TASK_LIFECYCLE.md](TASK_LIFECYCLE.md). The normal route is:
+The complete state meanings, transition prerequisites, responsible roles and required documentation are in [TASK_LIFECYCLE.md](TASK_LIFECYCLE.md). For an unchanged integrated implementation the guarded exception is `done` → `reopened` → `verification` → new `done` with renewed approvals and no merge. The implementation route is
 
 `intake` → `ready` → `claimed` → `active` → `review` → `verification` → `merged-awaiting-verification` → `done`
 
@@ -165,7 +175,7 @@ Projection rules:
 
 ## Evidence and exports
 
-Each run records a unique ID, UTC time, operator, candidate/source SHA or hashed disposable snapshot, tool/dependency versions, platform/device/route, fixture hashes, command or procedure, exit/result, expected and observed values, classification, log/artifact references, SHA-256 digests and limitations. Pass, fail, skipped and blocked remain distinct. A success line followed by an unexpected error or crash is a failure.
+Use the [observation mapping](EVIDENCE_MANAGEMENT.md#task-and-workspace-interfaces). Each run records a unique execution ID, UTC time, operator, candidate/source SHA or hashed disposable snapshot, tool/dependency versions, platform/device/route, fixture hashes, command or procedure, exit/result, expected and observed values, classification, log/artifact references, SHA-256 digests and limitations. Pass, fail, skipped and blocked remain distinct. A success line followed by an unexpected error or crash is a failure.
 
 Keep private recordings, secrets, tokens, identifying local paths and secret-bearing URLs out of GitHub and Git. Large PCM, recordings, renders, APKs and failure logs require approved restricted storage with custodian, access, retention, renewal, backup and recovery. Preserve first failures and superseded results. Cleanup waits for durable consumer acknowledgement or explicit release, and mandatory unique evidence is retained through required review and follow-up.
 
@@ -175,7 +185,7 @@ At every handoff and before migration, export versioned JSON records and transit
 
 ### JSON Schema validation
 
-Every canonical record must parse as JSON, validate against schema version 1, use one fenced block with unique keys, and pass format checks. Schema validation confirms structure but not authority, freshness, independence, current evidence, graph completeness or Issue history.
+Every canonical record must parse as JSON, validate against schema version 2, use one fenced block with unique keys, and pass format checks. Schema validation confirms structure but not authority, freshness, independence, current evidence, graph completeness or Issue history.
 
 ### Required semantic validation
 
@@ -185,10 +195,11 @@ Before an authorized transition, reject the record or operation when any of thes
 2. Revision is not the authorized successor, term is stale, operation ID was reused, receipt chain is broken, readback digest differs, or edit history is incomplete.
 3. Claimant, reviewer and verifier are not demonstrably distinct, or the actor lacks the role/capability required for the transition.
 4. Base, target, candidate source/tree, checklist or dependency snapshot differs from the reviewed values.
-5. IDs inside requirements, decisions, criteria, checks, deliverables, runs, findings or dependencies are duplicated, missing or unresolved.
+5. IDs inside requirements, decisions, criteria, checks, deliverables, evidence observations, findings or dependencies are duplicated, missing or unresolved.
+   Reject duplicate evidence IDs, manifest locators or conflicting execution bindings. A shared `runId` across different checks of one execution is required. Keep each check’s `runIds` unique.
 6. A check names an unknown criterion, evidence names an unknown check/candidate, or a completion record omits a mandatory current result.
 7. A dependency is unknown, self-referential, cyclic, not currently done at the pin, or has an intervening invalidation.
-8. A grant is missing, reused, expired, withdrawn, from another term/session/revision, outside scope, or not carried into the current revision.
+8. An action requires a grant and the grant is missing, spent, expired, withdrawn, outside scope, or mismatched to the current term, session or revision.
 9. A state-specific `block`, `reopen`, `cancellation` or `completion` record is absent or inconsistent.
 10. A required lane is skipped/blocked, an approval is stale, evidence is inaccessible/expired, a finding is unresolved, or a critical gate is waived.
 
@@ -198,7 +209,7 @@ Synthetic examples in [TASK_EXAMPLES.md](TASK_EXAMPLES.md) demonstrate normal, p
 
 This protocol must remain synthetic and read-only until all applicable gates are recorded and independently verified:
 
-- Phase 7.2 environment management has an independently accepted integrated result. This document does not assume that result. In particular, INF-REV-005 remains a hold on 7.2 provenance acceptance.
+- Preserve [Phase 7.2 Linux acceptance](ENVIRONMENT_REVERIFICATION_3.md) and its input and readback controls. INF-REV-005 is closed only in this scope.
 - The owner gives final disposition for provisional INF-001 C and confirms usable Issue access, visibility, exclusive serialized coordination, authenticated identities, current edit history and recoverable records.
 - INF-REV-003 proves enforcement and account separation before shared writes or live adoption, including denial of self/stale approval, non-owner merge, direct/force writes, deletion and bypass attempts on every protected target.
 - INF-003 is finalized before external registry export; INF-REV-004 is satisfied before dependent cleanup or live evidence transfer.
@@ -213,4 +224,4 @@ No automated workflow may approve, waive, assign, merge, deploy or release. Any 
 - Exact authenticated receipt/signature mechanism, owner-controlled history medium, restricted export location, retention period, backup operator and identity-verification method remain deliberately unspecified pending the applicable decisions and exercises.
 - GitHub Issue edits do not provide atomic compare-and-swap. Serialized manual coordination depends on compliant participants and cannot fence a rogue writer or prove an unobserved history gap absent stronger verified controls.
 - JSON Schema cannot compare actor IDs for independence, match `CL-<number>` to `coordination.issue.number`, authenticate references, query provider history, or validate a repository-wide graph. Those remain required semantic checks.
-- Phase 7.2 capability names and run-record details may require a reviewed schema revision after independent verification. Such reconciliation must preserve prior schema versions and examples rather than silently rewriting them.
+- Changes to Phase 7.2 capabilities or run records require interface review. Such reconciliation must preserve prior schema versions and examples rather than silently rewriting them.

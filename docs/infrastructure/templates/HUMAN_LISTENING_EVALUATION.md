@@ -2,7 +2,7 @@
 
 **[Question or owner choice · evaluator → recipient · due gate]**
 
-[CL ID @ revision / candidate / criterion, check and trial IDs] · [manifest, stimuli and custody references]
+[CL ID @ revision / candidate / criterion, check and trial IDs] · [runId/runRef, evidenceId, anchored manifest, stimuli and custody references]
 
 - **Session.** [Consenting evaluator alias/role, date/time, permitted use/readers. Keep consent details restricted. Device/route, headphones/speakers, environment and safe playback level.]
 - **Comparison.** [Reference and candidate patch/phrase/render hashes, matching method and measured gain, order/blinding or known labels, repeats and relevant differences.]
