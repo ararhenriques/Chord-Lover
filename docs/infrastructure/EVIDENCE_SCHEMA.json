@@ -1,0 +1,209 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Chord Lover check evidence, version 2",
+  "description": "One criterion-mapped check observation or gap. Hash the issued bytes and keep the anchor separately.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema", "synthetic", "evidenceId", "runId", "runRef", "manifestRef", "task", "candidate",
+    "check", "kind", "basis", "provenance", "auditClasses", "observedAt", "operator",
+    "environment", "fixtures", "outcome", "result", "exitCode", "limitations",
+    "artifacts", "priorEvidence", "applicability", "custody"
+  ],
+  "properties": {
+    "schema": { "const": 2 },
+    "synthetic": { "type": "boolean" },
+    "evidenceId": { "$ref": "#/$defs/text" },
+    "runId": { "$ref": "#/$defs/text" },
+    "runRef": { "$ref": "#/$defs/text" },
+    "manifestRef": { "$ref": "#/$defs/text" },
+    "task": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "id", "revision", "requirementIds", "phaseAuthorityIds", "decisionIds"],
+      "properties": {
+        "repository": { "const": "ararhenriques/Chord-Lover" },
+        "id": { "type": "string", "pattern": "^CL-[1-9][0-9]*$" },
+        "revision": { "type": "integer", "minimum": 1 },
+        "requirementIds": { "$ref": "#/$defs/textList" },
+        "phaseAuthorityIds": { "$ref": "#/$defs/textList" },
+        "decisionIds": { "$ref": "#/$defs/textList" }
+      },
+      "anyOf": [
+        { "properties": { "requirementIds": { "minItems": 1 } } },
+        { "properties": { "phaseAuthorityIds": { "minItems": 1 } } }
+      ]
+    },
+    "candidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "stage", "sourceSha", "treeSha", "target", "targetTip", "checklistDigest", "dependencySnapshotDigest"],
+      "properties": {
+        "id": { "$ref": "#/$defs/text" },
+        "stage": { "enum": ["proposed", "integrated", "disposable-snapshot"] },
+        "sourceSha": { "$ref": "#/$defs/gitSha" },
+        "treeSha": { "$ref": "#/$defs/gitSha" },
+        "target": { "$ref": "#/$defs/text" },
+        "targetTip": { "$ref": "#/$defs/gitSha" },
+        "checklistDigest": { "$ref": "#/$defs/digest" },
+        "dependencySnapshotDigest": { "$ref": "#/$defs/digest" },
+        "snapshotDigest": { "$ref": "#/$defs/digest" },
+        "diffRef": { "$ref": "#/$defs/text" }
+      },
+      "if": { "properties": { "stage": { "const": "disposable-snapshot" } } },
+      "then": { "required": ["snapshotDigest", "diffRef"] }
+    },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "criterionIds", "lane", "procedure", "expected", "controls"],
+      "properties": {
+        "id": { "$ref": "#/$defs/text" },
+        "criterionIds": { "$ref": "#/$defs/nonemptyList" },
+        "lane": { "$ref": "#/$defs/text" },
+        "procedure": { "$ref": "#/$defs/nonemptyList" },
+        "expected": { "$ref": "#/$defs/text" },
+        "controls": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["challenge", "expected", "observed", "result"],
+            "properties": {
+              "challenge": { "$ref": "#/$defs/text" },
+              "expected": { "$ref": "#/$defs/text" },
+              "observed": { "$ref": "#/$defs/text" },
+              "result": { "$ref": "#/$defs/result" }
+            }
+          }
+        }
+      }
+    },
+    "kind": {
+      "enum": [
+        "source-inspection", "automated-test", "build", "native-render",
+        "godot-interface", "android-device", "performance", "musical-correctness",
+        "human-listening", "human-usability", "independent-review", "owner-decision"
+      ]
+    },
+    "basis": { "enum": ["observed", "inferred", "untested"] },
+    "provenance": { "enum": ["first-hand", "author-reported", "independently-reproduced"] },
+    "auditClasses": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "enum": ["E1", "E2", "E3", "E4", "E5", "E6"] }
+    },
+    "observedAt": { "$ref": "#/$defs/utc" },
+    "operator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "role", "sessionId"],
+      "properties": {
+        "id": { "$ref": "#/$defs/text" },
+        "role": { "$ref": "#/$defs/text" },
+        "sessionId": { "type": ["string", "null"], "minLength": 1 }
+      }
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["platform", "versions", "configuration", "workspaceRef"],
+      "properties": {
+        "platform": { "$ref": "#/$defs/text" },
+        "versions": { "$ref": "#/$defs/nonemptyList" },
+        "configuration": { "$ref": "#/$defs/text" },
+        "workspaceRef": { "$ref": "#/$defs/text" }
+      }
+    },
+    "fixtures": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["reference", "digest"],
+        "properties": {
+          "reference": { "$ref": "#/$defs/text" },
+          "digest": { "$ref": "#/$defs/digest" }
+        }
+      }
+    },
+    "outcome": { "$ref": "#/$defs/text" },
+    "result": { "$ref": "#/$defs/result" },
+    "exitCode": { "type": ["integer", "null"] },
+    "gapReason": { "$ref": "#/$defs/text" },
+    "limitations": { "$ref": "#/$defs/textList" },
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "reference", "digest", "custodian", "retention"],
+        "properties": {
+          "id": { "$ref": "#/$defs/text" },
+          "reference": { "$ref": "#/$defs/text" },
+          "digest": { "$ref": "#/$defs/digest" },
+          "custodian": { "$ref": "#/$defs/text" },
+          "retention": { "$ref": "#/$defs/text" }
+        }
+      }
+    },
+    "priorEvidence": { "$ref": "#/$defs/textList" },
+    "applicability": { "$ref": "#/$defs/text" },
+    "custody": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["custodian", "recordRef", "reviewBy", "holdThrough"],
+      "properties": {
+        "custodian": { "$ref": "#/$defs/text" },
+        "recordRef": { "$ref": "#/$defs/text" },
+        "reviewBy": { "$ref": "#/$defs/utc" },
+        "holdThrough": { "$ref": "#/$defs/text" }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "result": { "enum": ["skipped", "blocked"] } } },
+      "then": { "required": ["gapReason"], "properties": { "exitCode": { "type": "null" } } }
+    },
+    {
+      "if": { "properties": { "result": { "enum": ["pass", "fail"] } } },
+      "then": { "properties": { "basis": { "const": "observed" } } }
+    },
+    {
+      "if": { "properties": { "provenance": { "const": "independently-reproduced" } } },
+      "then": { "properties": { "basis": { "const": "observed" }, "priorEvidence": { "minItems": 1 } } }
+    },
+    {
+      "if": {
+        "anyOf": [
+          { "properties": { "provenance": { "const": "author-reported" } } },
+          { "properties": { "basis": { "const": "inferred" } } }
+        ]
+      },
+      "then": { "properties": { "priorEvidence": { "minItems": 1 } } }
+    },
+    {
+      "if": { "properties": { "kind": { "enum": ["automated-test", "build"] }, "result": { "const": "pass" } } },
+      "then": { "properties": { "exitCode": { "const": 0 } } }
+    },
+    {
+      "if": { "properties": { "result": { "const": "pass" } } },
+      "then": {
+        "properties": {
+          "exitCode": { "enum": [0, null] },
+          "check": { "properties": { "controls": { "items": { "properties": { "result": { "const": "pass" } } } } } }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "text": { "type": "string", "minLength": 1, "pattern": "\\S" },
+    "textList": { "type": "array", "items": { "$ref": "#/$defs/text" }, "uniqueItems": true },
+    "nonemptyList": { "$ref": "#/$defs/textList", "minItems": 1 },
+    "gitSha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "utc": { "type": "string", "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$" },
+    "result": { "enum": ["pass", "fail", "skipped", "blocked"] }
+  }
+}
