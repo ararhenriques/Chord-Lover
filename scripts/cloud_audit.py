@@ -8,7 +8,7 @@ import signal
 import tempfile
 import uuid
 
-from audit_checks import (COMPILER_OVERRIDES, CONSUMES, PRODUCTS, REQUIRED_CHECKS, SKIP, SUITES, UNITS,
+from audit_checks import (COMPILER_OVERRIDES, CONSUMES, LIMITATIONS, MISSING_LANES, PRODUCTS, REQUIRED_CHECKS, SKIP, SUITES, UNITS,
                           check_output, check_retained, command, expectation, hashes, pcm,
                           read_record, read_rules, require, snapshot_files, supervised, validate_log, verify_rules)
 from provenance import ROOT, digest, manifest, preflight
@@ -26,9 +26,7 @@ def audit(work):
                   state="incomplete", build_directory=str(work / "build"),
                   checks=checks, environment={}, artifacts={}, rules={},
                   compiler_inputs={"local": {}, "system": {}, "generated": {}},
-                  missing=["Windows", "Android build/export/device", "human listening", "iOS",
-                           "Release and sanitizers"],
-                  limitations="Linux subset only. No extension loaded or behavioral baseline.")
+                  missing=list(MISSING_LANES), limitations=LIMITATIONS)
     info = record["environment"]
     build = work / "build"
     build.mkdir()

@@ -183,6 +183,10 @@ func _initialize() -> void:
     _check(restored and
         designer.mouse_filter == Control.MOUSE_FILTER_STOP,
         "releasing an FX slider restores solid appearance and normal input")
+    designer._begin_fx_slider_audition(reverb_mix_slider)
+    _check_fade_steps(designer, 1.0, 0.32, "holding")
+    designer._end_fx_slider_audition(false)
+    _check_fade_steps(designer, 0.32, 1.0, "releasing")
     designer._show_category("CHORUS")
     _check(designer.sync_buttons.has("chorus_sync"), "chorus page exposes tempo sync")
     designer._on_sync_toggled("chorus_sync")
@@ -286,6 +290,41 @@ func _initialize() -> void:
     _check(designer.presets.size() == 3, "saved user preset joins the library")
     designer.queue_free()
     _finish()
+
+# Drive a second real hold/release synchronously, before the next SceneTree tick.
+# custom_step can advance paused tweens, so require the application to start it.
+func _check_fade_steps(designer: SoundDesigner, start: float, target: float, action: String) -> void:
+    var tween := designer.fx_audition_tween
+    var previous := designer.modulate.a
+    var interpolates := is_equal_approx(previous, start)
+    var sampled_thirds := [false, false, false]
+    var finished_ms := -1
+    var endpoint_ms := -1
+    var samples: Array[float] = []
+    if tween != null and tween.is_running():
+        for tick in range(1, 201):
+            var running := tween.custom_step(0.005)
+            var alpha := designer.modulate.a
+            var ms := tick * 5
+            if is_equal_approx(alpha, target):
+                if endpoint_ms < 0:
+                    endpoint_ms = ms
+            else:
+                var progress := (alpha - start) / (target - start)
+                interpolates = interpolates and endpoint_ms < 0 and \
+                    (alpha - previous) * (target - start) > 0.0 and progress > 0.0 and progress < 1.0
+                if progress > 0.0 and progress < 1.0:
+                    sampled_thirds[int(progress * 3.0)] = true
+                samples.append(alpha)
+            previous = alpha
+            if not running:
+                finished_ms = ms
+                break
+    _check(interpolates and not sampled_thirds.has(false), action + " interpolates through intermediate opacities")
+    _check(endpoint_ms >= 115 and endpoint_ms <= 125 and finished_ms >= 115 and finished_ms <= 125,
+        action + " completes a 120 ms fade within one 5 ms step")
+    print("FX fade steps %s endpoint_ms=%d finished_ms=%d samples=%s" %
+        [action, endpoint_ms, finished_ms, samples])
 
 # SceneTree timers can expire before the tween processes that frame. Observe
 # both the completed tween and the UI state, on hold and release.
