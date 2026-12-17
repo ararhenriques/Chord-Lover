@@ -97,6 +97,7 @@ class FakeSynth:
         return 48000
 
 var failures := 0
+var checks_run := 0
 
 func _initialize() -> void:
     _check(int(ProjectSettings.get_setting("display/window/handheld/orientation", -1)) == 4,
@@ -118,6 +119,7 @@ func _initialize() -> void:
     _test_fx_tempo_sync()
     _test_keyboard_layout_round_trip()
     if failures == 0:
+        print("gesture checks run: ", checks_run)
         print("Chord Lover gesture tests passed.")
     quit(failures)
 
@@ -975,6 +977,7 @@ func _test_fx_tempo_sync() -> void:
     app.free()
 
 func _check(condition: bool, message: String) -> void:
+    checks_run += 1
     if condition:
         return
     failures += 1

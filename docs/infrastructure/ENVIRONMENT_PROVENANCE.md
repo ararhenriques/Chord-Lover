@@ -84,3 +84,59 @@ record cannot approve a run. Bash and Python must start to create the record.
 Profiles, logs and source paths can be sensitive. Keep private, review and
 redact before any separately authorized transfer. This format is provisional
 and grants no retention, transfer or cleanup authority.
+
+## Remediation replay
+
+Use the [remediation matrix](ENVIRONMENT_REMEDIATION.md) for current acceptance
+tests. Obtain the assignment, PR head, base branch and base SHA independently
+from GitHub. Export CHORD_BASE alongside CHORD_TARGET and CHORD_CANDIDATE to
+pin the expected base even if tracking and advertisement move together.
+Repeat these checks before handoff. The audit verifies the selected target.
+It cannot determine whether an operator selected the intended PR.
+
+Use a complete clone for the project. Linked worktrees share Git's common
+directory. Grafts, replacements, alternates, shallow project history, URL
+rewrites and inherited repository overrides invalidate this procedure.
+Preserve the suspect checkout. Obtain a separate clean clone. Exact shallow
+dependency pins remain supported.
+
+The reviewed Linux profile in [audit_checks.py](../../scripts/audit_checks.py)
+requires G++ 14.2.0 from Debian 14.2.0-19 and official Godot 4.7.2 ed1daf0bf.
+Compare both executable digests before running any tool. Review changes to
+these pins, import and PNG hashes or test counts against a fresh verified
+run. Investigate differences before updating expected values. Never substitute
+logs or binaries from earlier runs. Check the other tool paths, versions
+and hashes against the trusted host. Audit command timeouts include a
+two-second kill grace. Review process groups and retained evidence after
+interruption. Escaped sessions and arbitrary hostile tools remain outside
+this supervised procedure.
+
+Each compiler record includes a target, primary source, actual inputs,
+depfile and output hashes, and dependency replay argv. The audit separates
+local, system and generated inputs. This core build expects no generated
+inputs. Only the binding sample below exercises generated C++.
+Check class cache and both texture hashes, verbose script loads, assertion
+counts, the icon PNG and shutdown alongside exit status. The Android
+build-tools notice grants no SDK credit. Compare the PCM and command log
+hashes with retained artifacts at collection and again on final readback.
+
+For extension builds use a new, private build directory per configure on a
+filesystem supporting same-directory hard links. Keep the project bin
+destination empty and ancestors link-free. The supported default binding
+configuration is 64-bit, single precision, template get_node enabled, with
+the pinned gdextension directory and no custom API or profile. The verifier
+stages reports under a private .verification-* directory and publishes new
+names only after verification. Preserve staging, logs and partial directories
+on failure. A report describes source verification only. A failed configure
+or build earns no credit. For every new configure use fresh paths, including
+after a CMake regeneration request. Keep PYTHONDONTWRITEBYTECODE=1 in the
+build shell. Build-time verification regenerates a private comparison tree.
+
+The [Linux sample](../../scripts/test_build_inputs.py) clones the committed
+checkout and creates separate disposable build roots. It prints their private
+parent path. Preserve commands.log, both sample.json records, CMake caches,
+compile_commands.json, Ninja records and objects. Check the generated tree,
+generator and API, flags, tools, actual depfile paths and output digests.
+Absolute Debug paths can change object bytes. Compare normalized commands
+and input manifests and keep each object's own identity. For other targets,
+require equivalent compiler and loaded-artifact evidence independently.
