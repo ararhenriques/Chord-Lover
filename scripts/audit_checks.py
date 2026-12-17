@@ -1,4 +1,5 @@
 """Evidence checks for the reviewed Linux x86_64 lane."""
+import ctypes
 import hashlib
 import io
 import json
@@ -7,8 +8,10 @@ from pathlib import Path
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import tempfile
+import time
 import wave
 
 from provenance import ROOT, digest, git, manifest, source
@@ -58,6 +61,40 @@ INTERNAL = {"preflight": "clean verified revision and required tools",
             "wav": "240000 non-silent stereo frames, 48 kHz PCM16",
             "artifacts": "validated WAV, logs, inputs and retained SHA-256 manifests"}
 SKIP = dict(status="SKIPPED", reason="no Linux mapping", expected="Windows integration")
+
+
+COMPILER_OVERRIDES = ("CPATH", "CPLUS_INCLUDE_PATH", "LIBRARY_PATH", "GCC_EXEC_PREFIX", "COMPILER_PATH",
+                "CFLAGS", "CXXFLAGS", "CPPFLAGS", "LDFLAGS", "DEPENDENCIES_OUTPUT",
+                "SUNPRO_DEPENDENCIES", "GCC_COMPARE_DEBUG", "GCC_EXTRA_DIAGNOSTIC_OUTPUT")
+
+
+def supervised(cmd, build, log, *, env=None):
+    # Linux PR_SET_CHILD_SUBREAPER. GNU timeout can itself die from the
+    # group KILL, leaving grandchildren to an init that never reaps them.
+    if ctypes.CDLL(None).prctl(36, 1, 0, 0, 0):
+        raise OSError("cannot supervise process group")
+    with log.open("xb") as out:
+        proc = subprocess.Popen(cmd, stdout=out, stderr=subprocess.STDOUT,
+                                cwd=build, start_new_session=True, env=env)
+        try:
+            return proc.wait()
+        finally:
+            # Also stop remaining group members on interruption or early exit.
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            proc.wait(timeout=5)
+            deadline = time.monotonic() + 1
+            while True:
+                try:
+                    pid, _ = os.waitpid(-proc.pid, os.WNOHANG)
+                except ChildProcessError:
+                    break
+                if not pid:
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError("process group did not stop")
+                    time.sleep(0.01)
 
 
 def command(name, build, info):
@@ -145,6 +182,7 @@ def read_rules(build, info, filenames):
     compiler = tool(info, "g++")
     inputs = {"local": {}, "system": {}, "generated": {}}
     records = {}
+    env = {k: v for k, v in os.environ.items() if k not in COMPILER_OVERRIDES}
     for filename in filenames:
         target, source = RULES[filename]
         raw = regular(build / filename).read_text()
@@ -157,7 +195,7 @@ def read_rules(build, info, filenames):
         # Recompute under the reviewed flags. A plausible first line alone
         # cannot detect a missing header or an injected -include.
         cmd = [compiler, *FLAGS, "-M", "-MT", target, source]
-        if raw != subprocess.check_output(cmd, cwd=build, timeout=30, text=True):
+        if raw != subprocess.check_output(cmd, cwd=build, timeout=30, text=True, env=env):
             raise ValueError(f"dependency replay mismatch in {filename}")
         for name in names:
             path = (build / name).resolve(strict=True)
@@ -187,15 +225,20 @@ def verify_rules(build, info):
     inputs, rules = read_rules(build, info, RULES)
     # Rebuild only from the verified native snapshot. Never use a retained
     # object, archive, executable, or command line as a replay input.
-    with tempfile.TemporaryDirectory(prefix="chord-rebuild.") as temp:
+    with tempfile.TemporaryDirectory(prefix="chord-rebuild.", dir="/tmp") as temp:
         replay = Path(temp) / "build"
         replay.mkdir()
         native = Path(temp) / "native"
         shutil.copytree(build.parent / "native", native, symlinks=True)
         if manifest(native) != snapshot_files(info, "native"):
             raise ValueError("changed native snapshot")
+        env = {k: v for k, v in os.environ.items() if k not in COMPILER_OVERRIDES}
+        env.update(TMPDIR=temp, TMP=temp, TEMP=temp)
         for step in BUILD_STEPS:
-            subprocess.run(command(step, replay, info), cwd=replay, check=True, timeout=125)
+            log = replay / (step + ".log")
+            code = supervised(command(step, replay, info), replay, log, env=env)
+            if code:
+                raise ValueError(f"rebuild {step} exit {code}: {log.read_text(errors='replace')[-2000:]}")
             if hashes(replay, PRODUCTS[step]) != hashes(build, PRODUCTS[step]):
                 raise ValueError(f"independent rebuild mismatch at {step}")
     return inputs, rules

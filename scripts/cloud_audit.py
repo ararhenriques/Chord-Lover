@@ -1,52 +1,20 @@
 """Rootless Linux subset. Persist the whole plan before starting it."""
-import ctypes
 from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
 import shutil
 import signal
-import subprocess
 import tempfile
-import time
 import uuid
 
-from audit_checks import (CONSUMES, PRODUCTS, REQUIRED_CHECKS, SKIP, SUITES, UNITS,
+from audit_checks import (COMPILER_OVERRIDES, CONSUMES, PRODUCTS, REQUIRED_CHECKS, SKIP, SUITES, UNITS,
                           check_output, check_retained, command, expectation, hashes, pcm,
-                          read_record, read_rules, require, snapshot_files, validate_log, verify_rules)
+                          read_record, read_rules, require, snapshot_files, supervised, validate_log, verify_rules)
 from provenance import ROOT, digest, manifest, preflight
 
 
 PLAN = list(REQUIRED_CHECKS)
-
-
-def supervised(cmd, build, log):
-    # Linux PR_SET_CHILD_SUBREAPER. GNU timeout can itself die from the
-    # group KILL, leaving grandchildren to an init that never reaps them.
-    if ctypes.CDLL(None).prctl(36, 1, 0, 0, 0):
-        raise OSError("cannot supervise process group")
-    with log.open("xb") as out:
-        proc = subprocess.Popen(cmd, stdout=out, stderr=subprocess.STDOUT,
-                                cwd=build, start_new_session=True)
-        try:
-            return proc.wait()
-        finally:
-            # Also stop remaining group members on interruption or early exit.
-            try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            proc.wait(timeout=5)
-            deadline = time.monotonic() + 1
-            while True:
-                try:
-                    pid, _ = os.waitpid(-proc.pid, os.WNOHANG)
-                except ChildProcessError:
-                    break
-                if not pid:
-                    if time.monotonic() >= deadline:
-                        raise TimeoutError("process group did not stop")
-                    time.sleep(0.01)
 
 
 def audit(work):
@@ -192,9 +160,7 @@ def main(work):
     for key in ("HOME", "TMPDIR", "TMP", "TEMP", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME"):
         (work / key).mkdir()
         os.environ[key] = str(work / key)
-    for key in ("CPATH", "CPLUS_INCLUDE_PATH", "LIBRARY_PATH", "GCC_EXEC_PREFIX", "COMPILER_PATH",
-                "CFLAGS", "CXXFLAGS", "CPPFLAGS", "LDFLAGS", "DEPENDENCIES_OUTPUT",
-                "SUNPRO_DEPENDENCIES", "GCC_COMPARE_DEBUG", "GCC_EXTRA_DIAGNOSTIC_OUTPUT"):
+    for key in COMPILER_OVERRIDES:
         os.environ.pop(key, None)
     signal.signal(signal.SIGTERM, signal.default_int_handler)
     audit(work)
