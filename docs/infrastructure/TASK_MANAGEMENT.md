@@ -2,7 +2,7 @@
 
 **Status: draft Phase 7.3 infrastructure.** This specification prepares synthetic task records and draft GitHub Issue templates. It does not create live tasks, labels, assignments, permissions, receipts, storage, automations or workflow authority. It does not establish Phase 7.2 acceptance or Phase 7.3 completion.
 
-The design implements the approved architecture's recommended boundary: GitHub Issues are proposed for live coordination and Git is the durable home for contracts, decisions, evidence indexes and reviewed lessons. Only the authorized JSON block in an Issue would define live task state. Issue titles, prose, labels, assignees, milestones, boards, closure, PR status and receipts are projections or attestations and cannot independently authorize work or completion.
+The owner selected GitHub Issues for future live coordination. Git holds contracts, decisions, evidence indexes and reviewed lessons. Only the authorized JSON block in an Issue would define live task state. Issue titles, prose, labels, assignees, milestones, boards, closure, PR status and receipts are projections or attestations and cannot independently authorize work or completion.
 
 ## Authority and applicability
 
@@ -11,7 +11,7 @@ Apply these sources in order:
 1. [AGENTS.md](../../AGENTS.md) and repository safety requirements.
 2. [Owner decisions](../planning/PRODUCT_DECISIONS.md) and the [V2 specification](../planning/V2_PRODUCT_SPECIFICATION.md) for product intent and acceptance.
 3. [Development strategy](../planning/DEVELOPMENT_STRATEGY.md), [roadmap](../planning/DEVELOPMENT_ROADMAP.md), [traceability](../planning/REQUIREMENTS_TRACEABILITY.md) and [pending evidence](../planning/OPEN_DECISIONS.md).
-4. [Infrastructure architecture](INFRASTRUCTURE_ARCHITECTURE.md), [implementation plan](INFRASTRUCTURE_IMPLEMENTATION_PLAN.md), [provisional decisions](INFRASTRUCTURE_OPEN_DECISIONS.md), [remediation](INFRASTRUCTURE_REMEDIATION.md) and [reverification](INFRASTRUCTURE_REVERIFICATION.md).
+4. [Infrastructure architecture](INFRASTRUCTURE_ARCHITECTURE.md), [implementation plan](INFRASTRUCTURE_IMPLEMENTATION_PLAN.md), [owner choices](INFRASTRUCTURE_OPEN_DECISIONS.md), [operational policy](OPERATIONAL_POLICY.md), [remediation](INFRASTRUCTURE_REMEDIATION.md) and [reverification](INFRASTRUCTURE_REVERIFICATION.md).
 5. The task's frozen requirement, decision, phase-authority, dependency and checklist references.
 
 A task may select routine implementation mechanics within these boundaries. It cannot change an owner decision, turn a proposal into scope, waive a required lane, redefine a milestone, expand service or permission authority, approve spending, merge, release, or erase a failed or invalidated result. Consequential unresolved questions remain explicit in `questions[]` and block at the point their answer is required.
@@ -61,12 +61,12 @@ Hash the exact UTF-8 bytes between the JSON fence lines, including the final lin
 
 ### Receipt sequence
 
-Follow [serialized manual assignment](INFRASTRUCTURE_ARCHITECTURE.md#serialized-manual-assignment) for every change, including recovery. Hold one owner-confirmed repository turn from the initial comparison through acknowledgement. Independently confirm term, authenticated parties, clock, history and latest tips. No competing session, delegated writer, concurrent operation or background retry is allowed.
+Follow [serialized manual assignment](INFRASTRUCTURE_ARCHITECTURE.md#serialized-manual-assignment) for every change, including recovery. Hold one owner-confirmed repository turn from the initial comparison through acknowledgement. Independently confirm term, owner-witnessed sessions and actual provider accounts, clock, history and latest tips. No competing session, delegated writer, concurrent operation or background retry is allowed.
 
 1. **Prepare payload.** Compare origin and complete edit history with the last authorized snapshot and external records. At owner-confirmed r1 use null `coordination.predecessor`, no grant and transition null → intake. Otherwise copy the previous confirmed **Issue receipt** locator, SHA-256 of its exact issued bytes, revision and confirmation time into `predecessor`. Advance that revision by one except for reviewed recovery. `term.historyTip` names the independently confirmed repository history **before** this operation. Reserve a unique operation ID and stable intent locator. Transition fields describe the proposed change. Any completion attestation locator is reserved in advance and unusable until confirmed.
 2. **Record intent separately.** Freeze the single payload, compute SHA-256 over all its fenced content bytes as above and retain those bytes. Append an external pending intent with repository, Issue node, CL ID, term/session, actor, UTC, operation ID, reason, grant action, predecessor hash and old revision (both null at creation), new revision and expected digest. Neither that digest nor the operation outcome nor a current receipt belongs inside the payload.
 3. **Write once.** Read the exact bytes back from origin and compare identity, revision, digest, bytes and complete history. Require exactly the intended edit. Even an intervening edit that was overwritten freezes the turn.
-4. **Confirm externally.** Only on success issue the authenticated receipt covering the same bindings and readback digest, edit reference and confirmation time. Keep the intent, readback, receipt bytes and snapshot. Independently anchor the new receipt hash and ordered repository history tip with the owner. Never edit the payload to confirm it. Release only after comparing the live Issue and confirmed chain with that anchor. Every gate repeats the live comparison, including outstanding intents, graph, reservations, grants and one-action supervised clearance.
+4. **Confirm externally.** Only on success issue the owner-witnessed receipt covering the same bindings and readback digest, edit reference and confirmation time. Keep the intent, readback, receipt bytes and snapshot. Independently anchor the new receipt hash and ordered repository history tip with the owner. Never edit the payload to confirm it. Release only after comparing the live Issue and confirmed chain with that anchor. Every gate repeats the live comparison, including outstanding intents, graph, reservations, grants and one-action supervised clearance.
 5. **Freeze on uncertainty.** Pending, conflicting, duplicate, missing, expired or replayed operations confer no authority. Retain reservations, obtain positive stops, drain and independently reconcile actual effects and all rejected revisions. A reviewed blocked recovery chains from the last trusted receipt above every attempted or observed revision. Confirm and checkpoint before redispatch. A stale export alone permits only read-only analysis.
 
 Version 1 examples and schemas remain in the pinned #20 and #22 commits. Keep their original bytes for historical review. Never reinterpret them as authorized v2 records.
@@ -74,8 +74,8 @@ Version 1 examples and schemas remain in the pinned #20 and #22 commits. Keep th
 ## Responsibility and independence
 
 - The `role` field names the capability required for implementation; it is not an assignment. `claimant` remains `null` until a valid grant is issued.
-- `claimant.id`, `reviewer.id` and `verifier.id` must be pairwise distinct. Their authenticated sessions must also be independent. The Coordinator cannot fill a missing review or verification role.
-- The owner alone merges under provisional INF-002 A. A claimant grant is never merge authority. The owner may not convert a missing independent report into a pass.
+- `claimant.id`, `reviewer.id` and `verifier.id` must be pairwise distinct. Bind each to a different owner-observed session and record the actual GitHub principal separately under [INF-002 B](OPERATIONAL_POLICY.md#who-can-decide). Shared credentials provide no proof of separation. The Coordinator cannot fill a missing review or verification role.
+- The owner alone approves integration and merges under revised INF-002 B. A claimant grant is never merge authority. The owner may not convert a missing independent report into a pass.
 - Review covers the frozen proposed candidate. Verification independently reproduces required checks and later covers the actual integrated commit and tree. These are separate responsibilities even when their checklists overlap.
 - The Coordinator validates and records transitions but cannot waive requirements, findings, mandatory checks, critical gates or owner decisions. Only the owner authorizes release.
 - A task of type `review` or `verification` is itself independently claimable work, but it cannot name the reviewed implementation's claimant as its reviewer or verifier.
@@ -121,7 +121,7 @@ Restore in prerequisite order. The prerequisite receives replacement evidence, i
 
 ### Acceptance-criteria changes
 
-A change to criteria, expected values, authority versions, scope, target, lanes, fixtures, negative controls, dependency pins or approval roles creates a new task revision and checklist digest. Stop affected work, withdraw or suspend the grant, preserve prior candidate results, perform impact assessment and redispatch. Existing reviews and verifications apply only if an independent applicability review explicitly binds them to the new complete bundle; otherwise they are repeated. Never edit away a failure or reuse approval from a narrower checklist.
+A change to criteria, expected values, authority versions, scope, target, lanes, fixtures, negative controls, dependency pins or approval roles creates a new task revision and checklist digest. Stop affected work, withdraw or suspend the grant, preserve prior candidate results, perform impact assessment and redispatch. Repeat affected checks and obtain fresh review, verification and owner approval for the whole new bundle. Retain unaffected observations only after independent applicability review. Never edit away a failure or reuse approval from a narrower checklist.
 
 ### Blocked tasks
 
@@ -210,9 +210,9 @@ Synthetic examples in [TASK_EXAMPLES.md](TASK_EXAMPLES.md) demonstrate normal, p
 This protocol must remain synthetic and read-only until all applicable gates are recorded and independently verified:
 
 - Preserve [Phase 7.2 Linux acceptance](ENVIRONMENT_REVERIFICATION_3.md) and its input and readback controls. INF-REV-005 is closed only in this scope.
-- The owner gives final disposition for provisional INF-001 C and confirms usable Issue access, visibility, exclusive serialized coordination, authenticated identities, current edit history and recoverable records.
-- INF-REV-003 proves enforcement and account separation before shared writes or live adoption, including denial of self/stale approval, non-owner merge, direct/force writes, deletion and bypass attempts on every protected target.
-- INF-003 is finalized before external registry export; INF-REV-004 is satisfied before dependent cleanup or live evidence transfer.
+- The owner gives final disposition for INF-001 C and confirms usable Issue access, visibility, exclusive serialized coordination, owner-witnessed attribution, current edit history and recoverable records.
+- INF-REV-003 requires independent assessment of [supervised operation](OPERATIONAL_ACCEPTANCE_CHECKLIST.md) and explicit owner disposition before shared operational writes or live adoption. Record actual protections and residual risks separately from procedural refusals.
+- INF-003 custody terms are confirmed before external registry export and sensitive capture. INF-REV-004 is satisfied before dependent cleanup or live evidence transfer.
 - Synthetic Phase 7.3 exercises independently demonstrate round-trip, duplicate/unknown/cycle rejection, concurrent-revision refusal, self-review refusal, missing-result refusal, INF-REV-001 drainage/recovery, INF-REV-002 descendant invalidation, interrupted propagation, stale-restore denial and a mobile-readable blocked decision.
 - Independent Phase 7.3 review accepts the exact Git candidate. Phase 7.7 later repeats the exercises from clean source; neither exercise grants M0 or release credit.
 
@@ -220,8 +220,8 @@ No automated workflow may approve, waive, assign, merge, deploy or release. Any 
 
 ## Outstanding decisions and limitations
 
-- The provisional owner selections INF-001 through INF-004 still await final owner disposition after independent reverification; this work does not reopen or finalize them.
-- Exact authenticated receipt/signature mechanism, owner-controlled history medium, restricted export location, retention period, backup operator and identity-verification method remain deliberately unspecified pending the applicable decisions and exercises.
+- [Owner selections](INFRASTRUCTURE_OPEN_DECISIONS.md) are recorded. Operational acceptance and activation remain separate.
+- Confirm the owner-controlled journal, roster, complete edit history and [storage and retention details](EVIDENCE_STORAGE_SETUP.md) before reliance.
 - GitHub Issue edits do not provide atomic compare-and-swap. Serialized manual coordination depends on compliant participants and cannot fence a rogue writer or prove an unobserved history gap absent stronger verified controls.
 - JSON Schema cannot compare actor IDs for independence, match `CL-<number>` to `coordination.issue.number`, authenticate references, query provider history, or validate a repository-wide graph. Those remain required semantic checks.
 - Changes to Phase 7.2 capabilities or run records require interface review. Such reconciliation must preserve prior schema versions and examples rather than silently rewriting them.

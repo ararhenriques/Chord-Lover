@@ -8,7 +8,7 @@ The canonical value is the lowercase `status` in the authorized JSON block defin
 
 | Role | Lifecycle authority |
 |---|---|
-| Owner | Confirms the current coordination term, decides reserved product or infrastructure questions, authorizes cancellation where impact is material, performs the only merge under provisional INF-002 A, and retains release authority. The owner does not replace independent review or verification. |
+| Owner | Confirms the current coordination term, decides reserved product or infrastructure questions, authorizes cancellation where impact is material, alone approves integration and merges under revised INF-002 B, and retains release authority. The owner does not replace independent review or verification. |
 | Coordinator | Serializes Issue-body operations, validates revisions and dependency pins, manages grants and reservations, issues transition receipts, and records `done`. The Coordinator cannot waive criteria, approve their own work, merge, or authorize release. |
 | Requirements QA | Reviews objective, scope, exclusions, authority references, criteria, lanes, negative controls, dependencies, deliverables, and open questions before `ready`. |
 | Claimant / implementation role | Acknowledges a scoped grant, changes only authorized paths and resources, runs implementation checks, preserves failures, and supplies the review handoff. Claim authority ends on review submission, withdrawal, expiry, cancellation, or discrepancy. |
@@ -17,7 +17,7 @@ The canonical value is the lowercase `status` in the authorized JSON block defin
 | Decision owner | Answers a named `questions[]` entry within existing authority. Product intent, infrastructure authority, spending, service, permission, and release choices remain with their documented owner. |
 | QA and boundary owners | Assess direct and indirect effects when a dependency, candidate, approval, or evidence bundle is reopened, withdrawn, superseded, or lost. |
 
-Shared credentials do not demonstrate distinct identities. If identity, current history, exclusive coordination control, term freshness, receipt continuity, clock agreement, or complete graph enumeration cannot be established, coordination freezes.
+Apply [owner-witnessed session separation](OPERATIONAL_POLICY.md#who-can-decide). Shared credentials do not demonstrate distinct authenticated identities. If session attribution, current history, exclusive coordination control, term freshness, receipt continuity, clock agreement, or complete graph enumeration cannot be established, coordination freezes.
 
 ## State model
 
@@ -75,7 +75,7 @@ The diagram shows normal routes, not authorization by itself. An emergency block
 
 ## Normal transitions
 
-Apply the [external intent, receipt and independent anchor sequence](TASK_MANAGEMENT.md#receipt-sequence). Every transition requires an authorized Issue-body revision, an intent recorded before the write, exact fenced-byte digest verification after readback, no intervening edit, and an authenticated receipt chained to the current term. A label, board move, Issue close, PR action, commit, or receipt without matching task content is insufficient.
+Apply the [external intent, receipt and independent anchor sequence](TASK_MANAGEMENT.md#receipt-sequence). Every transition requires an authorized Issue-body revision, an intent recorded before the write, exact fenced-byte digest verification after readback, no intervening edit, and an owner-witnessed receipt chained to the current term. A label, board move, Issue close, PR action, commit, or receipt without matching task content is insufficient.
 
 | Transition | Prerequisites | Responsible roles | Required documentation |
 |---|---|---|---|
@@ -85,8 +85,8 @@ Apply the [external intent, receipt and independent anchor sequence](TASK_MANAGE
 | `claimed` → `active` | Worker positively acknowledges the exact grant; current Issue bytes, receipt tip, term, candidate, dependencies, source and reservations still match; grant is unexpired and carried into the new revision; live supervised go-ahead is given for this action. | Claimant acknowledges; Coordinator validates and receipts. | Acknowledgement; active grant; current-source and graph checks; transition receipt. |
 | `active` → `review` | Scoped implementation is stopped; worker write authority is spent; proposed source and tree are bound; required implementation checks are accounted for as pass, fail, skipped or blocked; failures are retained; a handoff names limitations and unresolved findings. | Claimant submits; Coordinator validates handoff and ends grant; independent reviewer receives. | Branch, commits and PR; candidate and tree SHA; changed paths; criterion-by-criterion results; run and artifact references; negative controls; skips; risks; lessons; reviewer acknowledgement. |
 | `review` → `verification` | Independent review covers the frozen candidate and dependency pins; required findings are resolved and independently retested, or nonblocking findings are explicitly carried; no code, target, checklist or dependency bundle changed after approval. | Independent reviewer decides; Coordinator validates and receipts; verifier accepts. | Review record and digest; finding dispositions; retest references; unchanged-candidate proof; verifier acknowledgement. |
-| `verification` → `merged-awaiting-verification` | All required proposed-candidate verification passes on correct lanes; mandatory skips or blocks are absent; approvals bind the candidate and dependency pins; target drift is reconciled; owner has current merge authority and merges the reviewed candidate. | Independent verifier reports; owner alone merges; Coordinator records actual outcome. | Verification disposition; owner merge reference; actual integrated commit and tree; target/base comparison; preserved manifests; quarantine notice; receipt. |
-| `merged-awaiting-verification` → `done` | Independent verification passes on the actual integrated commit and final tree; no unexpected drift exists; all required checks, negative controls, approvals and findings agree; evidence remains accessible; every dependency pin is still current; reverse traversal and history checks are complete. | Independent verifier attests; Coordinator alone receipts `done`. Owner retains release authority. | Final disposition; integrated run evidence; completion record; graph checkpoint; evidence custody/retention; coordination attestation and receipt. |
+| `verification` → `merged-awaiting-verification` | All required proposed-candidate verification passes on correct lanes; mandatory skips or blocks are absent; approvals bind the candidate and dependency pins; target drift is reconciled; owner explicitly approves and merges that exact candidate into the confirmed target. | Independent verifier reports; owner alone merges; Coordinator records actual outcome. | Verification disposition; owner merge reference; actual integrated commit and tree; target/base comparison; preserved manifests; quarantine notice; receipt. |
+| `merged-awaiting-verification` → `done` | Independent verification passes on the actual integrated commit and final tree; no unexpected drift exists; all required checks, negative controls, approvals and findings agree; evidence remains accessible; every dependency pin is still current; reverse traversal and history checks are complete. | Independent verifier attests, owner confirms final disposition and Coordinator alone receipts `done`. Owner retains release authority. | Final disposition; integrated run evidence; completion record; graph checkpoint; evidence custody/retention; coordination attestation and receipt. |
 
 ## Exception transitions
 
@@ -121,7 +121,7 @@ Archive every earlier receipted payload, completion, disposition, approval and f
 ## Checklist or candidate changes
 
 - A reviewed acceptance-criterion, lane, negative-control, authority, scope, target, dependency or actor change creates a new task revision, freezes the current grant, and requires a new checklist digest and candidate. Prior failures remain in history.
-- Any proposed-source or tree change after review invalidates review and verification for that candidate. Perform impact assessment, repeat affected checks, and obtain fresh independent approvals.
+- Any proposed-source or tree change after review invalidates review and verification for that candidate. Perform impact assessment, repeat affected checks, and obtain fresh independent dispositions and owner approval.
 - Target drift is candidate drift. Reconcile the combined tree, repeat affected checks, and renew approval before merge.
 - A historical pass, matching source SHA, matching label, or copied approval cannot replace the exact current candidate and dependency bundle.
 

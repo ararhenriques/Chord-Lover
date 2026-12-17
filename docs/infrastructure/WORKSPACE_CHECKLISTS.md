@@ -87,7 +87,7 @@ git rev-parse HEAD 'HEAD^{tree}'
 
 ## Prepare an independent review
 
-- [ ] Confirm distinct author, reviewer and verifier identities and the brief's base, target, PR number, frozen proposed SHA and dependency/checklist digests. Read the diff and candidate instructions before executing candidate code. Use a fresh independent clone without author profiles or build outputs.
+- [ ] Confirm [separate author, reviewer and verifier sessions](OPERATIONAL_POLICY.md#who-can-decide), their actual provider accounts and the brief's base, target, PR number, frozen proposed SHA and dependency/checklist digests. Read the diff and candidate instructions before executing candidate code. Use a fresh independent clone without author profiles or build outputs.
 - [ ] Verify the current target against the assigned base using the fetch/comparison steps above. In Bash supply `pr`, `expected_head` and `expected_base` from the review assignment. Compare the provider's PR head/base as well.
 
 ```bash

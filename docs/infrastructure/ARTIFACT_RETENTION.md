@@ -1,6 +1,6 @@
 # Artifact custody and retention
 
-**Hold at first exposure.** INF-003 A provisionally places evidence in restricted owner-managed storage with separate backup. The owner still needs to agree purpose, consent, allowed recipients, retention through review and follow-up, renewal/deletion schedule and restore responsibility before external export or sensitive/large capture. Use local synthetic material for exercises until then. INF-REV-004 applies before dependent cleanup or live evidence transfer. [Owner decision register](INFRASTRUCTURE_OPEN_DECISIONS.md) · [Mandatory controls](INFRASTRUCTURE_IMPLEMENTATION_PLAN.md#mandatory-review-controls)
+**Hold at first exposure.** INF-003 A selects [Windows primary and restricted Google Drive backup](EVIDENCE_STORAGE_SETUP.md). The owner still needs to agree purpose, consent, allowed recipients, retention through review and follow-up, renewal/deletion schedule and restore responsibility before external export or sensitive/large capture. Use local synthetic material for exercises until then. INF-REV-004 applies before dependent cleanup or live evidence transfer. [Owner decision register](INFRASTRUCTURE_OPEN_DECISIONS.md) · [Mandatory controls](INFRASTRUCTURE_IMPLEMENTATION_PLAN.md#mandatory-review-controls)
 
 | Artifact | Proposed durable form and access | Custody considerations |
 |---|---|---|
@@ -11,7 +11,7 @@
 | Android APK | Exact packaged bytes in restricted storage, SHA-256, ABI, version, build provenance and install record | Bind device observations to installed artifact. Keep credentials and signing material outside evidence. |
 | Performance trace | Raw trace with units, clock and capture settings plus derived table | Preserve raw data needed to recompute tails and compare candidate/baseline. Record instrumentation overhead. |
 | Human evaluation notes | Access-controlled consent and attributed or pseudonymous responses, redacted summary in reviewed history | Preserve trial IDs, playback chain, stimulus order and limitations. Consent defines readers, uses and retention. |
-| Task registry export | Restricted versioned snapshot with authenticated term/receipt history, intents, revocations, reservations, graph, disposition and manifest anchors | At authorized handoffs and before migration, reconcile counts, IDs, revisions, histories and graph. The last verified export supports read-only recovery during outage. |
+| Task registry export | Restricted versioned snapshot with owner-confirmed term/receipt history, intents, revocations, reservations, graph, disposition and manifest anchors | At authorized handoffs and before migration, reconcile counts, IDs, revisions, histories and graph. The last verified export supports read-only recovery during outage. |
 
 ## Custody record
 
@@ -33,4 +33,4 @@ The producing operator inventories source, fixtures, artifacts and first failure
 
 The workspace holder stops writers and inventories scoped changes, private inputs and failure logs. **Each consumer** must acknowledge a durable verified copy or explicitly release its dependency. Mandatory evidence remains recoverable through gate review and follow-up even when every consumer releases. Custodian and integration QA check separate-backup restoration, independent anchor, permissions and continuing holds. Record the disposition for each resource and the named person allowed to retire the exact private root. Return physical devices and record their separate reservations. Branch retirement is a separate authorized action.
 
-If proof is pending, record the holder, missing acknowledgement/backup, next review time and restart condition. Hold the originals and any affected completion. Before authorized cleanup verify containment, ownership, quiescence and foreign sentinels. Afterwards recheck retained copies, access and sentinel hashes. Record deletion scope, authority, time, primary/backup disposition and any required minimal audit record within consent. A provider, retention duration and standing access grant require an owner disposition under INF-003.
+If proof is pending, record the holder, missing acknowledgement/backup, next review time and restart condition. Hold the originals and any affected completion. Before authorized cleanup verify containment, ownership, quiescence and foreign sentinels. Afterwards recheck retained copies, access and sentinel hashes. Record deletion scope, authority, time, primary/backup disposition and any required minimal audit record within consent. Retention and each time-limited access grant require owner approval under INF-003.

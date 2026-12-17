@@ -32,7 +32,7 @@ For a moved reference, find the original with Git history and verify the replace
 
 ## INF-REV-006 acceptance exercise
 
-The subsystem maintainer and independent QA exercise the [original finding](INFRASTRUCTURE_REVIEW.md) and [7.6 acceptance row](INFRASTRUCTURE_IMPLEMENTATION_PLAN.md#mandatory-review-controls). The [timing example](KNOWLEDGE_EXAMPLES.md#timing-contract-and-indirect-consumer) supplies a disposable fixture. The following evidence remains due for independent acceptance.
+The subsystem maintainer and independent QA exercise the [original finding](INFRASTRUCTURE_REVIEW.md) and [7.6 acceptance row](INFRASTRUCTURE_IMPLEMENTATION_PLAN.md#mandatory-review-controls). The [timing example](KNOWLEDGE_EXAMPLES.md#timing-contract-and-indirect-consumer) supplies a disposable fixture. Use the [synthetic bundle](fixtures/EX-REG-1-v001.zip) and [independent replay](OPERATIONAL_ACCEPTANCE_CHECKLIST.md#independent-replay) after authorized restoration. The following evidence remains due for independent acceptance.
 
 | Attempt | Evidence the assessor must retain |
 |---|---|
