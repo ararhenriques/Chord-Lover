@@ -297,25 +297,30 @@ func _check_fade_steps(designer: SoundDesigner, start: float, target: float, act
     var tween := designer.fx_audition_tween
     var previous := designer.modulate.a
     var interpolates := is_equal_approx(previous, start)
+    var sampled_thirds := [false, false, false]
     var finished_ms := -1
     var endpoint_ms := -1
     var samples: Array[float] = []
     if tween != null and tween.is_running():
-        for tick in range(1, 27):
+        for tick in range(1, 201):
             var running := tween.custom_step(0.005)
             var alpha := designer.modulate.a
             var ms := tick * 5
-            if ms <= 110:
-                interpolates = interpolates and (alpha - previous) * (target - start) > 0.0 and \
-                    (target - alpha) * (target - start) > 0.0
+            if is_equal_approx(alpha, target):
+                if endpoint_ms < 0:
+                    endpoint_ms = ms
+            else:
+                var progress := (alpha - start) / (target - start)
+                interpolates = interpolates and endpoint_ms < 0 and \
+                    (alpha - previous) * (target - start) > 0.0 and progress > 0.0 and progress < 1.0
+                if progress > 0.0 and progress < 1.0:
+                    sampled_thirds[int(progress * 3.0)] = true
                 samples.append(alpha)
-            if endpoint_ms < 0 and is_equal_approx(alpha, target):
-                endpoint_ms = ms
             previous = alpha
             if not running:
                 finished_ms = ms
                 break
-    _check(interpolates and samples.size() == 22, action + " interpolates through intermediate opacities")
+    _check(interpolates and not sampled_thirds.has(false), action + " interpolates through intermediate opacities")
     _check(endpoint_ms >= 115 and endpoint_ms <= 125 and finished_ms >= 115 and finished_ms <= 125,
         action + " completes a 120 ms fade within one 5 ms step")
     print("FX fade steps %s endpoint_ms=%d finished_ms=%d samples=%s" %

@@ -57,6 +57,8 @@ class Fade(unittest.TestCase):
                                 self.assertIn(prefix + "interpolates", log)
                             if case in ("long", "short", "delayed_jump"):
                                 self.assertIn(prefix + "completes a 120 ms", log)
+                            if case in ("long", "short"):
+                                self.assertNotIn(prefix + "interpolates", log)
                             if case == "on_time_jump":
                                 self.assertNotIn(prefix + "completes a 120 ms", log)
                     else:

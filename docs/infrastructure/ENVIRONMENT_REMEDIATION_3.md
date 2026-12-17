@@ -1,6 +1,6 @@
 # Phase 7.2 targeted environment corrections · Agent 28
 
-The two Agent 27 counterexamples now fail on the supported Linux profile. The implementation replay below used `794a4953901f47a38be9057d1d85633060e7806d`, based on `b95ab767f27c4ad506c66a9fa2a109c5cbdee402`. The PR head also carries the portable Linux process observer described below. Use the assigned full PR head for independent replay. The phase owner retains the Phase 7.2 and affected 7.4 gates. [Independent findings in PR #26](https://github.com/ararhenriques/Chord-Lover/pull/26)
+The two Agent 27 counterexamples now fail on the supported Linux profile. The implementation replay below used `794a4953901f47a38be9057d1d85633060e7806d`, based on `b95ab767f27c4ad506c66a9fa2a109c5cbdee402`. The PR head also carries the portable Linux process observer and the duration-independent interpolation checks described below. Use the assigned full PR head for independent replay. The phase owner retains the Phase 7.2 and affected 7.4 gates. [Independent findings in PR #26](https://github.com/ararhenriques/Chord-Lover/pull/26)
 
 ## ENV-REV-010 · Coverage evidence
 
@@ -23,11 +23,11 @@ The previous endpoint predicate tolerated late frames, but an idle interval and 
 
 | Criterion | Observation in both directions |
 |---|---|
-| Interpolation | Start a second drag and release through the real handlers. Before yielding a frame, step each running tween by 5 ms. Require 22 strictly advancing interior alpha samples at 5 through 110 ms, moving toward the target. |
+| Interpolation | Start a second drag and release through the real handlers. Before yielding a frame, step each running tween by 5 ms. Require forward progress on every interior sample, a sample in each third of the opacity range, and no reversal after reaching the target. Continue stepping for up to 1 s of simulated time so a slower fade can demonstrate interpolation in both directions. |
 | Duration | Record the first target sample and the step that finishes the tween. Each must fall in 115–125 ms of simulated time. The correct endpoint first appeared at 120 ms and the tween reported completion at 125 ms. |
 | Eventual completion and interaction | A separate hold and release run on actual SceneTree frames. Each must finish the original tween with the specified alpha and active state inside the existing 1 s wall-clock and 240-frame bounds. The slider and surrounding controls retain their mouse-filter assertions. |
 
-All four clean fresh-import schedules passed 87 checks at default scheduling and at fixed 60, 10 and 5 fps. Isolated application copies supplied the six negative controls. The half-second jump passed all 83 checks on the base. Both the half-second and on-time jumps now fail interpolation on hold and release. The 120 ms jump passes the duration criterion, isolating the interpolation failure. A 60 ms fade and a 600 ms fade fail duration. A 0.6 endpoint and paused tweens fail the natural hold and release checks. The private suite logs contain sample values, simulated timing, observed frame counts and the failure messages.
+All four clean fresh-import schedules passed 87 checks at default scheduling and at fixed 60, 10 and 5 fps. Isolated application copies supplied the six negative controls. The half-second jump passed all 83 checks on the base. Both the half-second and on-time jumps now fail interpolation on hold and release. The 120 ms jump passes the duration criterion, isolating the interpolation failure. The first timing probe stopped at 130 ms and could leave a slow hold incomplete before the release control. The final probe observed that the 60 ms and 600 ms fixtures interpolated in both directions. Each failed only the duration assertion. A 0.6 endpoint and paused tweens fail the natural hold and release checks. The private suite logs contain sample values, simulated timing, observed frame counts and the failure messages.
 
 ## Reader cancellation and binding diagnostics
 
