@@ -11,10 +11,13 @@ import tempfile
 import time
 import uuid
 
-from audit_checks import (CONSUMES, PLAN, PRODUCTS, SKIP, SUITES, UNITS,
+from audit_checks import (CONSUMES, PRODUCTS, REQUIRED_CHECKS, SKIP, SUITES, UNITS,
                           check_output, check_retained, command, expectation, hashes, pcm,
                           read_record, read_rules, require, snapshot_files, validate_log, verify_rules)
 from provenance import ROOT, digest, manifest, preflight
+
+
+PLAN = list(REQUIRED_CHECKS)
 
 
 def supervised(cmd, build, log):

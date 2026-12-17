@@ -1,4 +1,5 @@
 """Replay negative controls against copies of a current, successful Linux audit."""
+import copy
 import json
 import os
 from pathlib import Path
@@ -10,22 +11,16 @@ import unittest
 from unittest.mock import patch
 
 import audit_checks as evidence
-from cloud_audit import PLAN, check_output
-from provenance import ROOT, digest, git, manifest
+from audit_checks import check_output
+from provenance import digest, manifest
 
 
 class Evidence(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.record = json.loads(run.read_text())
+        cls.record = evidence.read_audit(run)
         cls.info = cls.record["environment"]
         cls.checks = cls.record["checks"]
-        if cls.info["head"] != git(ROOT, "rev-parse", "HEAD") or list(cls.checks) != PLAN:
-            raise ValueError("wrong candidate or incomplete plan")
-        for name, item in cls.checks.items():
-            expected = "SKIPPED" if name in ("smoke", "recordings") else "PASS"
-            if item["status"] != expected:
-                raise ValueError(f"unsuccessful control {name}")
         print(cls.info["head"], cls.record["id"])
 
     def setUp(self):
@@ -68,6 +63,86 @@ class Evidence(unittest.TestCase):
         renamed.unlink()
         with self.assertRaises(ValueError):
             evidence.verify_rules(self.build, self.info)
+
+    def test_restored_clean_depfile(self):
+        dep = self.build / "render_demo.d"
+        exe = self.build / "render_demo"
+        clean = dep.read_bytes()
+        original = digest(exe)
+        cmd = evidence.command("link-demo", self.build, self.info)
+        subprocess.run(cmd, cwd=self.build, check=True)
+        self.assertEqual(digest(exe), original)
+        subprocess.run([*cmd, "-include", "sys/utsname.h"], cwd=self.build, check=True)
+        self.assertIn(b"utsname.h", dep.read_bytes())
+        changed = digest(exe)
+        self.assertNotEqual(original, changed)
+        dep.write_bytes(clean)
+        with self.assertRaisesRegex(ValueError, "rebuild mismatch at link-demo"):
+            evidence.verify_rules(self.build, self.info)
+        # Recollect after the substitution, including every downstream hash.
+        revised = copy.deepcopy(self.record)
+        revised["rules"]["render_demo.d"]["output_sha256"] = changed
+        revised["checks"]["link-demo"]["produced"]["render_demo"] = changed
+        revised["checks"]["render"]["consumed"]["render_demo"] = changed
+        revised["artifacts"]["render_demo"] = changed
+        with self.assertRaisesRegex(ValueError, "rebuild mismatch at link-demo"):
+            evidence.check_retained(revised, self.build)
+
+    def test_swapped_object(self):
+        shutil.copyfile(self.build / "sample_data.o", self.build / "harmony.o")
+        with self.assertRaisesRegex(ValueError, "rebuild mismatch at compile"):
+            evidence.verify_rules(self.build, self.info)
+
+    def test_execution_records(self):
+        for name in evidence.REQUIRED_CHECKS:
+            revised = copy.deepcopy(self.record)
+            del revised["checks"][name]
+            with self.subTest(missing=name), self.assertRaises(ValueError):
+                evidence.check_retained(revised, self.build)
+        for field, value in (("exit", 7), ("exit", False), ("exit", None), ("command", None),
+                             ("command", ["true"]), ("status", "SKIPPED"), ("status", "BLOCKED")):
+            revised = copy.deepcopy(self.record)
+            row = revised["checks"]["native"]
+            if value is None:
+                del row[field]
+            else:
+                row[field] = value
+            with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+                evidence.check_retained(revised, self.build)
+        revised = copy.deepcopy(self.record)
+        for key in ("command", "exit", "log_sha256"):
+            del revised["checks"]["native"][key]
+        del revised["artifacts"]["native.log"]
+        (self.build / "native.log").unlink()
+        with self.assertRaises(ValueError):
+            evidence.check_retained(revised, self.build)
+
+    def test_changed_records(self):
+        for section, key, value in (("compiler_inputs", "system", {}), ("rules", "render_demo.d", {}),
+                                    ("generated", "uid_cache.bin", "changed")):
+            revised = copy.deepcopy(self.record)
+            revised[section][key] = value
+            with self.subTest(section=section), self.assertRaises(ValueError):
+                evidence.check_retained(revised, self.build)
+        for name, field, value in (("link-demo", "consumed", {}), ("compile", "produced", {}),
+                                   ("sound_designer", "status", "BLOCKED"), ("smoke", "reason", "optional"),
+                                   ("recordings", "status", "PASS"), ("snapshot", "exit", 0)):
+            revised = copy.deepcopy(self.record)
+            revised["checks"][name][field] = value
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                evidence.check_retained(revised, self.build)
+
+    def test_reader_receipt_and_duplicate_rows(self):
+        path = self.work / "run.json"
+        shutil.copyfile(run.with_name("run.sha256"), self.work / "run.sha256")
+        path.write_text(json.dumps(dict(self.record, id="changed")))
+        with self.assertRaisesRegex(ValueError, "receipt mismatch"):
+            evidence.read_audit(path)
+        text = run.read_text().replace('"native": {', '"native": {}, "native": {', 1)
+        path.write_text(text)
+        (self.work / "run.sha256").write_text(digest(path) + "\n")
+        with self.assertRaisesRegex(ValueError, "duplicate evidence key native"):
+            evidence.read_audit(path)
 
     def test_tool_substitution(self):
         for name in ("g++", "godot"):

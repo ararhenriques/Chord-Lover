@@ -38,9 +38,9 @@ RULES.update({"core_tests.d": ("core_tests", "../native/tests/core_tests.cpp"),
 
 
 # Acceptance is fixed independently of the runner's dispatch loop.
-PLAN = ["preflight", "snapshot", "compile", "archive", "link-tests", "native",
+REQUIRED_CHECKS = ("preflight", "snapshot", "compile", "archive", "link-tests", "native",
         "link-demo", "inputs", "render", "wav", "import", "gesture", "icon", "sound_designer",
-        "artifacts", "smoke", "recordings"]
+        "artifacts", "smoke", "recordings")
 BUILD_STEPS = ("compile", "archive", "link-tests", "link-demo")
 UNITS = {"compile": tuple(s + ".d" for s in CORE),
          "link-tests": ("core_tests.d",), "link-demo": ("render_demo.d",)}
@@ -93,6 +93,7 @@ KNOWN = {
     "ERROR: No GDExtension library found for current OS and architecture "
     f"(linux.x86_64) in configuration file: {EXT}",
 }
+
 def check_output(code, output, marker=None, engine=False):
     if code:
         raise ValueError(f"exit {code}")
@@ -117,6 +118,10 @@ def require(info):
         tool(info, name)
     if info["tools"]["godot"]["version"] != ENGINE:
         raise ValueError(f"Godot {ENGINE} required")
+    definition = ROOT / "godot/addons/chord_lover/chord_lover.gdextension"
+    mapping = [line for line in definition.read_text().splitlines() if "res://" in line]
+    if info["mapping"] != mapping or any(line.strip().startswith("linux.") for line in mapping):
+        raise ValueError("Linux mapping does not support the recorded skips")
     if info["capabilities"]["linux_mapping"]:
         raise ValueError("review Linux integration coverage before skipping")
 
@@ -261,14 +266,14 @@ def validate_log(name, code, output, build, info):
 def check_retained(record, build):
     checks = record["checks"]
     info = record["environment"]
-    if record.get("state") != "complete" or list(checks) != PLAN:
+    if record.get("state") != "complete" or tuple(checks) != REQUIRED_CHECKS:
         raise ValueError("incomplete audit or unexpected checks")
     original = Path(record["build_directory"])
     if not original.is_absolute() or original.name != "build":
         raise ValueError("invalid execution directory")
     artifacts = record["artifacts"]
     expected = {}
-    for name in PLAN:
+    for name in REQUIRED_CHECKS:
         item = checks[name]
         if name in ("smoke", "recordings"):
             if item != SKIP or info["capabilities"]["linux_mapping"] is not False:
