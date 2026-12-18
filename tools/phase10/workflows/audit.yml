@@ -1,0 +1,43 @@
+# Inert design only. Requires reviewed, independently staged, disposable host per job.
+name: Linux subset and evidence replay
+"on":
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Verified main SHA
+        type: string
+        required: true
+      candidate:
+        description: Assigned commit SHA
+        type: string
+        required: true
+      tree:
+        description: Assigned tree SHA
+        type: string
+        required: true
+permissions: {}
+jobs:
+  linux:
+    if: ${{ false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CHORD_BASE: ${{ inputs.base }}
+      CHORD_TARGET: main
+      CHORD_CANDIDATE: ${{ inputs.candidate }}
+      EXPECTED_TREE: ${{ inputs.tree }}
+    steps:
+      - name: Run in preverified rootless checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          log=$(mktemp)
+          bash tools/phase10/run-linux.sh Audit | tee "$log"
+          root=$(sed -n '1s/^Private evidence //p' "$log")
+          [[ "$root" =~ ^/tmp/chord-Audit\.[a-zA-Z0-9]+$ ]]
+          record=$(head -n 1 "$root/audit.log")
+          python3 -B scripts/test_provenance.py > "$root/provenance.log" 2>&1
+          python3 -B scripts/test_audit_evidence.py "$record" > "$root/evidence.log" 2>&1
+          python3 -B scripts/test_audit_completion.py > "$root/completion.log" 2>&1
+          python3 -B scripts/test_sound_designer_fade.py > "$root/fade.log" 2>&1

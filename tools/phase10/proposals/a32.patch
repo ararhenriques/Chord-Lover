@@ -1,0 +1,299 @@
+diff --git a/docs/infrastructure/OPERATIONAL_ACCEPTANCE_CHECKLIST.md b/docs/infrastructure/OPERATIONAL_ACCEPTANCE_CHECKLIST.md
+index 81e43296fa217d3df8e8a8ce1e97b711ddcb644c..20e79687801b7671d20c5af1b31ba050d0659e1b 100644
+--- a/docs/infrastructure/OPERATIONAL_ACCEPTANCE_CHECKLIST.md
++++ b/docs/infrastructure/OPERATIONAL_ACCEPTANCE_CHECKLIST.md
+@@ -22,7 +22,7 @@ Run from a reviewed clean checkout with Python 3.10+ and format-capable jsonsche
+
+ ```bash
+ python3 -B scripts/test_evidence_bundle.py
+-python3 -B scripts/test_infrastructure_contracts.py "$record"
++python3 -B scripts/test_infrastructure_contracts.py "$record" "${original_sha256:?Supply separately retained original hex digest}"
+ python3 -B scripts/test_provenance.py
+ python3 -B scripts/test_audit_evidence.py "$record"
+ ```
+diff --git a/scripts/test_infrastructure_contracts.py b/scripts/test_infrastructure_contracts.py
+index 8596417070f2ffef4c8aff56be4b85a24e157a15..36904be5097d3431e67cda6fecc2c4be36b1b9b6 100644
+--- a/scripts/test_infrastructure_contracts.py
++++ b/scripts/test_infrastructure_contracts.py
+@@ -1,9 +1,10 @@
+ """Offline Phase 7 contract examples. No live coordination, authentication or approvals.
+
+ Run with Python 3.10+ and jsonschema[format]. Optionally pass a published
+-run.json *after* standalone audit readback to exercise that execution.
++run.json and separately retained SHA-256 hex *after* standalone audit readback to exercise that execution.
+ """
+ from copy import deepcopy
++from functools import partial
+ from graphlib import TopologicalSorter
+ from hashlib import sha256
+ from itertools import combinations
+@@ -112,7 +113,32 @@ def project(m, raw):
+                 references=[m["manifestRef"]])
+
+
+-def transfer(t, store, anchors, approval):
++def checklist(t):
++    """Immutable inputs of the three-check exercise, excluding observations."""
++    plan = {k: t[k] for k in ("repository", "id", "base", "scope", "objective", "milestone",
++                              "claimant", "reviewer", "verifier", "criteria", "requirements",
++                              "phaseAuthority", "decisions", "dependsOn", "paths")}
++    plan["checks"] = [{k: c[k] for k in ("id", "criterionIds", "mandatory", "procedure", "lane", "expected")}
++                      for c in t["checks"]]
++    return encode(plan)
++
++
++def transfer(t, store, anchors, approval, *, frozen, original, original_digest, issued):
++    """One synthetic Linux handoff. Supply trusted inputs outside the received packet."""
++    if digest(original) != original_digest:
++        raise ValueError("original audit digest")
++    run = read(original)
++    env = run["environment"]
++    if (run["state"] != "complete" or approval["sourceCommit"] != env["head"]
++            or approval["treeCommit"] != env["tree"] or approval["target"] != env["target"]
++            or t["base"] != env["fetched"]):
++        raise ValueError("original audit identity")
++    if checklist(t) != frozen or digest(frozen) != approval["checklistDigest"]:
++        raise ValueError("frozen checklist")
++    if len(t["checks"]) != len({c["id"] for c in t["checks"]}):
++        raise ValueError("duplicate check")
++    if set(store) != set(issued) or set(anchors) != set(issued):
++        raise ValueError("manifest inventory")
+     TASK.validate(t)
+     actors = [t[k] for k in ("claimant", "reviewer", "verifier")]
+     if any(len({a[k] for a in actors}) != 3 for k in ("id", "sessionId")):
+@@ -123,6 +149,8 @@ def transfer(t, store, anchors, approval):
+     checks = {c["id"]: c for c in t["checks"]}
+     for row in t["evidence"]:
+         ref, = row["references"]
++        if ref not in issued:
++            raise ValueError("unknown reference")
+         raw = store[ref]
+         m = read(raw)
+         MANIFEST.validate(m)
+@@ -136,7 +164,35 @@ def transfer(t, store, anchors, approval):
+             raise ValueError("duplicate observation")
+         seen.add(eid)
+         observations.add((rid, cid))
++        if cid not in checks or cid not in run["checks"]:
++            raise ValueError("missing original check")
+         check = checks[cid]
++        actual = run["checks"][cid]
++        locator = "synthetic://audit/" + run["id"]
++        if (rid != run["id"] or m["runRef"] != locator + "/run.json" or ref != locator + "/" + cid
++                or m["manifestRef"] != ref or m["operator"] != t["claimant"]
++                or m["observedAt"] != run["utc"].replace("+00:00", "Z")
++                or m["environment"]["platform"] != env["system"]
++                or m["candidate"]["targetTip"] != t["base"] or m["candidate"]["target"] != env["target"]
++                or any(m["candidate"][k] != approval[k] for k in ("checklistDigest", "dependencySnapshotDigest"))
++                or m["task"]["revision"] != t["revision"] - 1 or m["task"]["repository"] != t["repository"]
++                or any(m["task"][key+"Ids"] != [a["id"] for a in t[field]]
++                       for key, field in (("decision", "decisions"), ("requirement", "requirements"),
++                                          ("phaseAuthority", "phaseAuthority")))):
++            raise ValueError("audit binding")
++        if (m["result"].upper() != actual["status"] or m["exitCode"] != actual.get("exit")
++                or m["outcome"] != actual["reason"] or check["expected"] != actual["expected"]
++                or (m["result"] == "pass" and (m["exitCode"] != 0 or m["basis"] != "observed"))
++                or (m["result"] in ("skipped", "blocked") and
++                    (m.get("gapReason") != actual["reason"] or m["basis"] != "untested"))):
++            raise ValueError("original observation")
++        controls = m["check"]["controls"]
++        if (check["criterionIds"] != ["AC-1"] or m["check"]["procedure"][0] != check["procedure"]
++                or [c["challenge"] for c in controls] != t["criteria"][0]["negativeControls"]
++                or any(c["result"] != "pass" for c in controls)):
++            raise ValueError("frozen control")
++        if digest(raw) != issued[ref]:
++            raise ValueError("independent manifest digest")
+         status = {"pass": "passed", "fail": "failed"}.get(m["result"], m["result"])
+         if (m["task"]["id"] != t["id"] or m["candidate"]["sourceSha"] != approval["sourceCommit"]
+                 or m["candidate"]["treeSha"] != approval["treeCommit"] or m["candidate"]["id"] != approval["id"]
+@@ -145,6 +201,8 @@ def transfer(t, store, anchors, approval):
+                 or check["reason"] != m.get("gapReason") or check["lane"] != m["check"]["lane"]
+                 or check["runIds"] != [rid] or check["evidenceRefs"] != [ref]):
+             raise ValueError("unacceptable result")
++    if {row["references"][0] for row in t["evidence"]} != set(issued):
++        raise ValueError("missing manifest")
+     if {cid for _, cid in observations} != checks.keys():
+         raise ValueError("missing check")
+     return observations
+@@ -327,30 +385,44 @@ class Contracts(unittest.TestCase):
+         self.assertNotEqual(digest(b"60 63 67\n"), PITCH["artifacts"][0]["digest"])
+
+     def test_suite(self):
+-        # Only the two named rows are in this synthetic transfer. The full audit stays intact.
++        # One execution, one native result and two mapping gaps. Never reissue the native manifest.
+         if RECORD:
+             raw = RECORD.read_bytes()
+             self.assertEqual(sha256(raw).hexdigest() + "\n", RECORD.with_name("run.sha256").read_text())
++            original, original_digest = raw, "sha256:" + ORIGINAL_HEX
+             run = read(raw)
+             self.assertEqual(run["state"], "complete")
+         else:
+-            run = dict(id="SYN-R01", utc=PITCH["observedAt"],
++            run = dict(state="complete", id="SYN-R01", utc=PITCH["observedAt"],
+                        environment=dict(head="b"*40, tree="c"*40, fetched="a"*40,
+                                         target="refs/heads/main", system="synthetic Linux", tools={}),
+-                       checks=dict(native=dict(status="PASS", exit=0, expected="core passes", reason="matched"),
++                       checks=dict(native=dict(status="PASS", exit=0, expected="exit 0 and All chord_lover core tests passed.", reason="matched"),
+                                    smoke=dict(status="SKIPPED", expected="Windows integration", reason="no Linux mapping")))
++            run["checks"]["recordings"] = deepcopy(run["checks"]["smoke"])
++            original = encode(run)
++            original_digest = digest(original)
+         env, rid = run["environment"], run["id"]
+         t = deepcopy(EXAMPLES[2])
+-        t.update(base=env["fetched"], evidence=[], checks=[], objective="Transfer two Linux audit checks.",
++        t.update(base=env["fetched"], evidence=[], checks=[], objective="Transfer three Linux audit checks.",
+                  scope="Inspect the native result and Linux mapping gap.", paths=["scripts/"])
+         t["criteria"][0].update(requiredLanes=["Linux"], negativeControls=["Reject a changed observation."],
+-                                expected="Native passes and smoke remains skipped for absent Linux mapping.",
++                                expected="Native passes, smoke and recordings stay skipped for absent Linux mapping.",
+                                 statement=t["objective"])
+         t["candidate"].update(sourceCommit=env["head"], treeCommit=env["tree"], target=env["target"])
+         t["implementation"][0].update(sourceCommit=env["head"], treeCommit=env["tree"], commits=[env["head"]])
+         t["description"] = t["objective"]
++        # Freeze from policy before projecting outcomes. Never derive required flags from the run.
++        for cid, required, expectation in (("native", True, "exit 0 and All chord_lover core tests passed."),
++                                           ("smoke", False, "Windows integration"),
++                                           ("recordings", False, "Windows integration")):
++            t["checks"].append(dict(id=cid, criterionIds=["AC-1"], lane="Linux", mandatory=required,
++                                    procedure="bash scripts/cloud-setup.sh --audit", expected=expectation,
++                                    status="planned", reason=None, runIds=[], evidenceRefs=[]))
++        frozen = checklist(t)
++        t["candidate"]["checklistDigest"] = digest(frozen)
++        approved = deepcopy(t["candidate"])
+         store, anchors = {}, {}
+-        for cid, expected in (("native", "PASS"), ("smoke", "SKIPPED")):
++        for cid, expected in (("native", "PASS"), ("smoke", "SKIPPED"), ("recordings", "SKIPPED")):
+             actual = run["checks"][cid]
+             self.assertEqual(actual["status"], expected)
+             m = deepcopy(PITCH)
+@@ -365,7 +437,7 @@ class Contracts(unittest.TestCase):
+             m["task"].update(id=t["id"], revision=t["revision"]-1, phaseAuthorityIds=["INFRA-PLAN-7.3"],
+                              requirementIds=[], decisionIds=["INF-001"])
+             m["candidate"].update(id=candidate["id"], sourceSha=env["head"], treeSha=env["tree"],
+-                                  target=env["target"], targetTip=env["fetched"])
++                                  target=env["target"], targetTip=env["fetched"], checklistDigest=digest(frozen))
+             m["environment"].update(platform=env["system"], configuration="Linux audit",
+                                     versions=[env["tools"][k]["version"] for k in ("g++", "godot")]
+                                     if RECORD else ["synthetic"], workspaceRef=locator)
+@@ -377,15 +449,14 @@ class Contracts(unittest.TestCase):
+             if RECORD:
+                 m["artifacts"].append(dict(id=rid, reference=m["runRef"], digest=digest(raw),
+                                            custodian="synthetic:operator", retention="Hold for review"))
+-            if cid == "smoke":
++            if cid in ("smoke", "recordings"):
+                 m.update(basis="untested", gapReason=actual["reason"])
+             store[ref] = encode(m)
+             anchors[ref] = digest(store[ref])
+             t["evidence"].append(project(m, store[ref]))
+-            t["checks"].append(dict(id=cid, criterionIds=["AC-1"], lane="Linux", mandatory=cid == "native",
+-                                    procedure=m["check"]["procedure"][0], expected=actual["expected"],
+-                                    status="passed" if cid == "native" else "skipped", reason=m.get("gapReason"),
+-                                    runIds=[rid], evidenceRefs=[ref]))
++            check = next(c for c in t["checks"] if c["id"] == cid)
++            check.update(status="passed" if cid == "native" else "skipped", reason=m.get("gapReason"),
++                         runIds=[rid], evidenceRefs=[ref])
+         # Reconstruct the pre-run snapshot. Simulate one supervised action and spent grant.
+         work = deepcopy(t)
+         work.update(revision=4, status="active", implementation=[], evidence=[])
+@@ -408,30 +479,83 @@ class Contracts(unittest.TestCase):
+         review["deliverables"][0]["status"] = "delivered"
+         confirm(review, anchor, [encode(review)])
+         t = review
+-        approved = deepcopy(t["candidate"])
+-        self.assertEqual(transfer(read(encode(t)), store, anchors, approved), {(rid, "native"), (rid, "smoke")})
++        verify = partial(transfer, frozen=frozen, original=original, original_digest=original_digest,
++                         issued=anchors.copy())
++        self.assertEqual(verify(read(encode(t)), store, anchors, approved),
++                         {(rid, "native"), (rid, "smoke"), (rid, "recordings")})
+         print("Transfer", rid, anchors)
++
++        # Change packet, projection and adjacent hashes together. Each independent barrier must work.
++        def substitute(index, error, mutate):
++            bad = deepcopy(t)
++            key = bad["checks"][index]["evidenceRefs"][0]
++            manifest = read(store[key])
++            mutate(bad["checks"][index], manifest)
++            changed = encode(manifest)
++            bad["evidence"][index] = project(manifest, changed)
++            with self.assertRaisesRegex(ValueError, error):
++                verify(bad, {**store, key: changed}, {**anchors, key: digest(changed)}, approved)
++
++        def promote(check, manifest):
++            check.update(status="passed", reason=None)
++            manifest.pop("gapReason")
++            manifest.update(result="pass", exitCode=0, outcome="matched", basis="observed")
++
++        def require_and_promote(check, manifest):
++            promote(check, manifest)
++            check["mandatory"] = True
++
++        for index in (1, 2):
++            with self.subTest(gap=t["checks"][index]["id"]):
++                substitute(index, "frozen checklist", require_and_promote)
++                substitute(index, "original observation", promote)
++                substitute(index, "original observation", lambda c, m: m.update(outcome="different"))
++                missing = deepcopy(t)
++                del missing["evidence"][index]
++                with self.assertRaisesRegex(ValueError, "missing manifest"):
++                    verify(missing, store, anchors, approved)
++        bad_exit = deepcopy(run)
++        bad_exit["checks"]["native"]["exit"] = 7
++        with self.assertRaisesRegex(ValueError, "original observation"):
++            verify(t, store, anchors, approved, original=encode(bad_exit), original_digest=digest(encode(bad_exit)))
++        substitute(0, "independent manifest digest", lambda c, m: m.update(limitations=["rewritten"]))
++        substitute(0, "frozen control", lambda c, m: m["check"].update(controls=[]))
++        substitute(1, "inconsistent execution", lambda c, m: m.update(runRef="synthetic://other"))
++        substitute(0, "frozen checklist", lambda c, m: c.update(mandatory=False))
++        for key in ("native", "smoke", "recordings"):
++            reduced = deepcopy(run)
++            del reduced["checks"][key]
++            with self.assertRaisesRegex(ValueError, "original audit digest"):
++                verify(t, store, anchors, approved, original=encode(reduced))
++            with self.assertRaisesRegex(ValueError, "missing original check"):
++                verify(t, store, anchors, approved, original=encode(reduced), original_digest=digest(encode(reduced)))
++        with self.assertRaisesRegex(ValueError, "missing manifest"):
++            verify(dict(t, evidence=t["evidence"][1:]), store, anchors, approved)
++        with self.assertRaisesRegex(ValueError, "frozen checklist"):
++            verify(dict(t, checks=t["checks"][1:], evidence=t["evidence"][1:]), store, anchors, approved)
++        with self.assertRaisesRegex(ValueError, "frozen checklist"):
++            verify(t, store, anchors, approved, frozen=frozen + b" ")
+         with self.assertRaises(ValueError):
+-            transfer(dict(t, reviewer=t["claimant"]), store, anchors, approved)
++            verify(dict(t, reviewer=t["claimant"]), store, anchors, approved)
+         with self.assertRaises(ValueError):
+-            transfer(dict(t, evidence=t["evidence"][:1]), store, anchors, approved)
++            verify(dict(t, evidence=t["evidence"][:1]), store, anchors, approved)
+         with self.assertRaises(ValueError):
+-            transfer(t, store, anchors, dict(approved, sourceCommit="0"*40))
++            verify(t, store, anchors, dict(approved, sourceCommit="0"*40))
+         for change in (dict(mandatory=True), dict(status="passed")):
+             bad = deepcopy(t)
+             bad["checks"][1].update(change)
+             with self.assertRaises(ValueError):
+-                transfer(bad, store, anchors, approved)
++                verify(bad, store, anchors, approved)
+         for change in (dict(operator=t["verifier"]), dict(runRef="different"),
+                        dict(evidenceId=t["evidence"][0]["evidenceId"])):
+             bad = deepcopy(t)
+             other = dict(m, **change)
+             changed = encode(other)
+-            bad["evidence"][1] = project(other, changed)
++            bad["evidence"][-1] = project(other, changed)
+             with self.assertRaises(ValueError):
+-                transfer(bad, {**store, ref: changed}, {**anchors, ref: digest(changed)}, approved)
++                verify(bad, {**store, ref: changed}, {**anchors, ref: digest(changed)}, approved)
+         with self.assertRaises(ValueError):
+-            transfer(t, {**store, ref: store[ref] + b" "}, anchors, approved)
++            verify(t, {**store, ref: store[ref] + b" "}, anchors, approved)
+         self.assertFalse(MANIFEST.is_valid(dict(m, result="pass")))
+         self.assertFalse(MANIFEST.is_valid(dict(m, result="unsupported")))
+         self.assertFalse(MANIFEST.is_valid(dict(m, exitCode=0)))
+@@ -447,5 +571,8 @@ class Contracts(unittest.TestCase):
+
+ if __name__ == "__main__":
+     if len(sys.argv) > 1:
++        if len(sys.argv) != 3 or not re.fullmatch("[a-f0-9]{64}", sys.argv[2]):
++            sys.exit("Supply published run.json and separately retained original SHA-256 hex")
+         RECORD = Path(sys.argv.pop(1))
++        ORIGINAL_HEX = sys.argv.pop(1)
+     unittest.main(verbosity=2)
