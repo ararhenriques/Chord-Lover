@@ -14,7 +14,7 @@ After authorized activation, only the Coordinator maintains canonical Issue stat
 
 ## Verification and handoff
 
-Compare live and retained history, exact bytes, graph in both directions and actual destination before each action. Provide claimant with frozen checklist and pins, recipients with current packet and holds, owner with one decision summary. Retain acknowledgements. Reconcile actual integration and final disposition before completion.
+Apply [invalidation rules](../ROLE_INTERFACES.md#stop-rework-and-invalidation) even for same-role substitutions or changed evidence. Compare live and retained history, exact bytes, graph in both directions and actual destination before each action. Provide claimant with frozen checklist and pins, recipients with current packet and holds, owner with one decision summary. Retain acknowledgements. Reconcile actual integration and final disposition before completion.
 
 **Stop and escalate** to owner and independent reviewer on ambiguous effect, history gap, overlapping resource, lost witness, withdrawal or dependency drift. Freeze globally if impact is unknown.
 

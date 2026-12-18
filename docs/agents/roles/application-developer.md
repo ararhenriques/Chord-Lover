@@ -14,7 +14,7 @@ Choose scoped script structure, input validation and regression fixtures. Keep c
 
 ## Verification and handoff
 
-Exercise accepted, rejected, delayed and cancelled paths. For writes, inject failure and reopen in a fresh process. Run applicable Godot and historical recording checks. Send Reviewer a scoped diff, before/after traces, failed attempts, data safety and rollback steps. Tell QA which host cases remain.
+Exercise accepted, rejected, delayed and cancelled paths. For writes, inject failure and reopen in a fresh process. Run applicable Godot checks. Apply [mandatory recording checks](../../engineering/CODE_REVIEW_STANDARDS.md#mandatory-recording-checks) before handoff on any covered touch, including refactors. Send Reviewer a scoped diff, before/after traces, failed attempts, data safety and rollback steps. Tell QA which host cases remain.
 
 **Stop and escalate** to Coordinator and boundary stewards on unreserved shared edits, unexplained data mutation or absent mapping. Refer changes to overwrite, gestures or user outcomes to owner.
 

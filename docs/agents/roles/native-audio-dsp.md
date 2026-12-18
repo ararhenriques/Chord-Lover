@@ -14,7 +14,7 @@ Choose safe implementation details within the agreed sound, performance and life
 
 ## Verification and handoff
 
-Force queue saturation, wrap, rejection, stale releases and shutdown races where affected. Measure allocation and final release thread, deadline tails and signal changes. Give Reviewer source invariants and before/after evidence, Sound Design safe renders and QA reproduction inputs. A separate DSP specialist supplies independent analysis when required.
+Require independent DSP review and [physical Android verification](../../engineering/CODE_REVIEW_STANDARDS.md#physical-android-procedure) for every queue, ownership or audio lifecycle change. Apply [recording checks](../../engineering/CODE_REVIEW_STANDARDS.md#mandatory-recording-checks) to every covered touch. Force queue saturation, wrap, rejection, stale releases and shutdown races where affected. Measure allocation and final release thread, deadline tails and signal changes. Give Reviewer source invariants and before/after evidence, Sound Design safe renders and QA reproduction inputs. A separate DSP specialist supplies independent analysis when required.
 
 **Stop and escalate** on unbounded work, unsafe output, count uncertainty, timing ambiguity or recovery failure. Contain first, alert Coordinator and seek owner disposition for audible tradeoffs.
 

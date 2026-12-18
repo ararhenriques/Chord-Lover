@@ -30,7 +30,7 @@ Use the [pinned subsystem index](https://github.com/ararhenriques/Chord-Lover/bl
 | Subsystem | Steward and contributors | Required review competence | QA and human evidence when affected |
 |---|---|---|---|
 | `harmony` | Native, Application for adapter callers | Musical correctness | Independent chord oracle, accepted pitches, replay and MIDI, musician trials for register |
-| `audio-engine` | Native, Architect for ownership | Real-time DSP and lifecycle | Saturation, panic, callback deadlines, Android route recovery |
+| `audio-engine` | Native, Architect for shared or changed ownership contracts | Independent Native/DSP review for every audio queue, ownership or lifecycle change | Separate qualified physical Android verification for each, including queue alone. Saturation, panic, callback deadlines, Android route recovery |
 | `synthesis` | Native, Sound Design for expression | DSP | Offline spectrum, steals, tail cost, matched human listening |
 | `effects` | Native, Sound Design and UX | DSP and interaction for controls | Bypass sweeps, listening per effect, physical audition |
 | `sequencing` | Application for producers, Native for clock and rendering, Architect for shared order | Musical timing | Separate arp and Pattern, both transitions, parsed export, human feel |
@@ -40,7 +40,7 @@ Use the [pinned subsystem index](https://github.com/ararhenriques/Chord-Lover/bl
 | `platform` | Native for session, Infrastructure for packaging, Application for lifecycle | Android, bindings and audio | Windows mixer, installed APK, focus, interrupts, upgrade and thermal runs |
 | `build-testing` | Infrastructure, QA for coverage requirements | Infrastructure and evidence integrity | Clean reconstruction, isolated runs, false-pass and recovery challenges |
 
-Product tracks WS01–WS08 commitments. Coordinator tracks gate dependencies. The Architect proposes one preparer per integration boundary. The Coordinator confirms the assignment and reserves shared resources. QA consolidates test coverage and Coordinator consolidates gate status. None may decide release. For new persistent knowledge use the [knowledge contract](https://github.com/ararhenriques/Chord-Lover/blob/8d821bb0b98a687b0857b1e9ee28b07940a14b5b/docs/infrastructure/KNOWLEDGE_MANAGEMENT.md) and [decision procedure](https://github.com/ararhenriques/Chord-Lover/blob/8d821bb0b98a687b0857b1e9ee28b07940a14b5b/docs/infrastructure/ARCHITECTURE_DECISION_RECORDS.md) once adopted. Stewards propose changes and rechecks, independent domain reviewers assess them, and a designated non-author architecture authority records technical disposition. Owner decides reserved matters and project-wide rule adoption.
+Product tracks WS01–WS08 commitments. Coordinator tracks gate dependencies. For shared boundaries the Architect proposes one integrator per boundary under the [staffing rule](ROLE_INTERFACES.md#risk-classification). The Coordinator confirms the assignment and reserves shared resources. QA consolidates test coverage and Coordinator consolidates gate status. None may decide release. For new persistent knowledge use the [knowledge contract](https://github.com/ararhenriques/Chord-Lover/blob/8d821bb0b98a687b0857b1e9ee28b07940a14b5b/docs/infrastructure/KNOWLEDGE_MANAGEMENT.md) and [decision procedure](https://github.com/ararhenriques/Chord-Lover/blob/8d821bb0b98a687b0857b1e9ee28b07940a14b5b/docs/infrastructure/ARCHITECTURE_DECISION_RECORDS.md) once adopted. Stewards propose changes and rechecks, independent domain reviewers assess them, and a designated non-author architecture authority records technical disposition. Owner decides reserved matters and project-wide rule adoption.
 
 ## Compatibility and independence matrix
 
@@ -54,7 +54,7 @@ Apply by contribution to the **same candidate**, even if job titles or task IDs 
 | Application + Native, or Infrastructure + test author | Bounded implementation with demonstrated skills and authorized paths | One claimant. Require all triggered reviews and a separate verifier. No extra privileges. |
 | Sound Design + listening facilitation | Prepare trials and interpret feedback | Keep separate from DSP implementation and independent audio verification. Human responses and owner choice remain distinct. |
 | Reviewer + domain reviewer | One qualified independent reader may cover relevant specialties | Require additional independent specialists for missing competence or separately required reports. No authorship, verification or repair. |
-| QA + platform or musical operator | Qualified independent verifier may operate multiple lanes | Preserve environment limits and human tasks. Keep independent DSP, UX, code and QA reports at release. |
+| QA + platform or musical operator | Qualified independent verifier may operate multiple lanes including [physical Android](../engineering/CODE_REVIEW_STANDARDS.md#physical-android-procedure) | Preserve environment limits and human tasks. Keep independent DSP, UX, code and QA reports at release. |
 | Claimant + reviewer, claimant + verifier, reviewer + verifier | Never | Three distinct actors and sessions with fresh checkouts and separate reports. Contributors to a change cannot certify it. |
 | Owner + supervision, creative listening, decisions | Yes | Owner cannot occupy any of the three seats or substitute for required independent or human evaluations. |
 
@@ -65,7 +65,7 @@ Use specialist assignments for musical oracles, data integrity, accessibility, A
 | Subject | Delegated judgment | Reserved action or stop |
 |---|---|---|
 | Local implementation, naming, fixtures and diagnostics | Assigned specialist chooses within frozen requirements, records rationale and tests | Stop on changed contract, cost, user risk or scope |
-| Criteria, risk and dependencies | Product checks traceability, Architect and QA assess impacts, Coordinator records | Owner resolves disputed intent, scope, priority tradeoffs or material cancellation |
+| Criteria, risk and dependencies | Product checks traceability, QA and the boundary lead assess impacts with Architect when triggered, Coordinator records | Owner resolves disputed intent, scope, priority tradeoffs or material cancellation |
 | Architecture and standards | Stewards propose reversible changes. Independent review precedes designated technical disposition | Owner approves replacements of foundations, complete subsystems, material direction, global rules and changed product commitments |
 | Musical behavior and experience | Native, UX and Sound Design prototype and compare within approved bounds | Owner decides sound, library, timing, articulation, accessibility tradeoffs, save semantics, destructive policy, supported formats and budgets |
 | Operation and access | Infrastructure reports feasibility. Coordinator may stop and contain | Owner controls terms, activation, risk acceptance, permissions, services, spend, access, retention exceptions and destructive actions |
