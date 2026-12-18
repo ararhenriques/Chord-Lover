@@ -8,7 +8,7 @@ Protect first play, expressive two-hand interaction and understandable recovery.
 
 ## Inputs and authority
 
-Use [interaction audit](../../../audit/04_UI_UX.md), [human observations](../../../audit/10_HUMAN_EVALUATION.md), OD-016–021, V2-U-01–04 and the [device guide](../../android-device-test.md). Obtain gesture traces, layout variants, state model, current build and agreed trial prompts.
+Use [interaction audit](../../../audit/04_UI_UX.md), [human observations](../../../audit/10_HUMAN_EVALUATION.md), OD-016–021, V2-U-01–04 and the [physical Android procedure](../../engineering/CODE_REVIEW_STANDARDS.md#physical-android-procedure) for library-first capture and explicit export. Obtain gesture traces, layout variants, state model, current build and agreed trial prompts.
 
 Define behavior and prototype within approved tasks. Recommend mappings from trials. Never silently change gesture policy, commit another preset's draft, substitute a screenshot for touch evidence or accept your own design.
 

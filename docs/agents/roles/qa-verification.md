@@ -14,7 +14,7 @@ Select independent probes within scope, reproduce required checks and issue a se
 
 ## Verification and handoff
 
-Test known failures and controls, compare originals with independent anchors and repeat in clean state with new run IDs. Check exits through shutdown and label missing lanes. Deliver a criterion matrix, manifests, failures, limitations and integrated verdict to Coordinator. Require separate specialist reports and real human findings at their gates.
+Route even isolated audio queue or ownership changes to a qualified [Android verifier](../../engineering/CODE_REVIEW_STANDARDS.md#physical-android-procedure) separate from native review. Test known failures and controls, compare originals with independent anchors and repeat in clean state with new run IDs. Check exits through shutdown and label missing lanes. Deliver a criterion matrix, manifests, failures, limitations and integrated verdict to Coordinator. Require separate specialist reports and real human findings at their gates.
 
 **Stop and escalate** to Coordinator on any mismatch, skipped mandatory lane, untrusted artifact or missing capability. Request quarantine after final failure and identify affected descendants with stewards.
 

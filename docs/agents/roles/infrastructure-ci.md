@@ -14,7 +14,7 @@ Choose reproducible local procedures and propose Phase 10 checks. Only implement
 
 ## Verification and handoff
 
-Compare actual compiler inputs and output hashes. Challenge dirty state, mismatched bindings, missing mappings, misleading success and unsafe cleanup. Supply Reviewer the lane limits, scripts or plan and first failures. Give QA exact commands, independent reconstruction steps, recovery constraints and expected refusals.
+Separate [Android compilation, export, installation and runtime](../../engineering/CODE_REVIEW_STANDARDS.md#physical-android-procedure) in the handoff. Compare actual compiler inputs and output hashes. Challenge dirty state, mismatched bindings, missing mappings, misleading success and unsafe cleanup. Supply Reviewer the lane limits, scripts or plan and first failures. Give QA exact commands, independent reconstruction steps, recovery constraints and expected refusals.
 
 **Stop and escalate** to Coordinator and owner on ambiguous access, leaked secrets, external cost, lost anchors, unsafe cleanup or required host gaps. Preserve holds and request independent reassessment.
 
