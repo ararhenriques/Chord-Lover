@@ -62,7 +62,21 @@ def authorities():
     return spec, links, gates
 
 
+def finding_index(text):
+    technical = r"(?:ARCH|FEAT|DSP|UX|CODE|QA)-\d{2}"
+    trace = (PLAN / "REQUIREMENTS_TRACEABILITY.md").read_text()
+    index = rows(text, r"UF-\d{3}")
+    expected = {k: v[0] for k, v in rows(trace, technical).items()}
+    require(len(expected) == 69 and index.keys() == rows(trace, r"UF-\d{3}").keys(), "finding inventory")
+    expected.update({k: v[1] for k, v in rows(trace, r"HE-\d{3}").items()})
+    expected.update(N1="UF-040", N2="UF-041")
+    actual = [(name, uf) for uf, (cell,) in index.items()
+              for name in re.findall(technical + r"|HE-\d{3}|N[12]", cell)]
+    require(sorted(actual) == sorted(expected.items()), "audit to finding mismatch")
+
+
 def coverage(text):
+    finding_index(text)
     spec, links, gates = authorities()
     matrix = rows(text, REQ)
     require(matrix.keys() == spec.keys(), f"requirement delta {matrix.keys() ^ spec.keys()}")
@@ -73,7 +87,7 @@ def coverage(text):
         require(sources == (", ".join(sorted(links[ident])) or "—"), "trace " + ident)
         require(routes and set(routes.split()) <= ROUTES, "route " + ident)
         require(judgment in {"Yes", "–"} and len(trial) >= 20, "missing trial " + ident)
-        require(current in {"Gap", "Deferred", "Retired"} or re.fullmatch(r"Partial [A-Z]+", current),
+        require(current in {"Gap", "Deferred", "Retired"} or re.fullmatch(r"Partial [BNGDIWR]+", current),
                 "coverage " + ident)
         counts[current.split()[0]] += 1
     return counts

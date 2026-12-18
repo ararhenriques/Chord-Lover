@@ -26,6 +26,11 @@ pin() {
 }
 pin g++ 6b3696e4dcb85e1c949c732a02befa50e3983ecf94ce7e8e58d9d503b954b79d
 pin godot 8d106cbe6144c2dc7e881d61d2429c1a8a76e6b22ef48bd5e48dcf934953f71e
+if [[ "$lane" != Audit ]]; then
+    pin cmake 57452fa01ed0f69552c06d3e25edd0d9375347b982dfb709393526cb45396d6b
+    pin ctest 4757644d13a4460c2d46f591ff0693d7c66e73f01b92519850ef4b00cd21554e
+    pin ninja 696f9628a79d9ce50314cf9556d7cd1a1d1ec52b8fd52828f6f9db1719565b67
+fi
 python3 -B scripts/provenance.py > "$out/source.json" 2>"$out/source.err"
 if [[ $lane == Audit ]]; then
     stage=audit
@@ -39,9 +44,6 @@ if [[ $lane == Audit ]]; then
     echo 'SKIPPED smoke and recordings (no Linux mapping)'
 else
     stage=configure
-    pin cmake 57452fa01ed0f69552c06d3e25edd0d9375347b982dfb709393526cb45396d6b
-    pin ctest 4757644d13a4460c2d46f591ff0693d7c66e73f01b92519850ef4b00cd21554e
-    pin ninja 696f9628a79d9ce50314cf9556d7cd1a1d1ec52b8fd52828f6f9db1719565b67
     export TMPDIR="$out/tmp" HOME="$out/home"
     mkdir "$TMPDIR" "$HOME"
     unset CXXFLAGS CPPFLAGS LDFLAGS CPATH CPLUS_INCLUDE_PATH LIBRARY_PATH GCC_EXEC_PREFIX COMPILER_PATH
@@ -63,6 +65,7 @@ else
     sha256sum "$binary" > "$out/binary.sha256"
     stage=ctest
     ctest --test-dir "$build" --no-tests=error --timeout 120 -V > "$out/tests.log" 2>&1
+    grep -Fxq '100% tests passed, 0 tests failed out of 1' "$out/tests.log"
     grep -Fxq '1: All chord_lover core tests passed.' "$out/tests.log"
     sha256sum -c "$out/binary.sha256"
     if grep -Ei 'sanitizer|runtime error:|segmentation fault|aborted|skipped' "$out/tests.log"; then exit 1; fi

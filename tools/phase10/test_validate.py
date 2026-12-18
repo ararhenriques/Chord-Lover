@@ -11,6 +11,8 @@ class Controls(unittest.TestCase):
         text = (validate.DOC / "TEST_COVERAGE_MATRIX.md").read_text()
         validate.coverage(text)
         row = next(line for line in text.splitlines() if line.startswith("| V2-001 "))
+        with self.assertRaises(ValueError):
+            validate.coverage(text.replace("ARCH-01", "ARCH-02"))
         for replacement in ("", row + "\n" + row, row.replace("M0", "M2"), row.replace("OD-001", "OD-002"),
                             row.replace("Build", "Unknown"), row.replace("UF-037, ", "")):
             with self.subTest(change=replacement), self.assertRaises(ValueError):

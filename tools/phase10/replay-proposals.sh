@@ -35,3 +35,4 @@ for variant in original schema a32 combined; do
         fi
     )
 done
+python3 -B tools/phase10/compare_transfer.py "$out" "$@"

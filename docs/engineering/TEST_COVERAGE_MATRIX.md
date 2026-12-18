@@ -102,3 +102,52 @@ Each row joins the [specification](../planning/V2_PRODUCT_SPECIFICATION.md) to i
 | V2-I-02 | Approved P0 | M0 | UF-039 | Build Core | Partial B | – | Rebuild both configs, challenge inputs, logs, signals and shutdown |
 | V2-I-03 | Approved P0 | M0 | UF-037 | Build Bridge | Partial WR | – | Require mapped Windows DLL, mixer progress and all five exits |
 | V2-I-04 | Approved P0 | M6 | UF-037 | Release Device | Gap | Yes | Match signed release hash through clean and upgrade on both tiers |
+
+## Finding index
+
+Primary mappings from audits 01–06, 08 and 10. Use the UF key to find the trial rows above. The traceability register retains secondary links and source-specific dispositions. UF-042 tracks untested items including reverse, extended sessions, external MIDI and assistive input.
+
+| Unified finding | Original IDs |
+|---|---|
+| UF-001 | ARCH-01 |
+| UF-002 | Audit 07 shared gestures and layout preservation |
+| UF-003 | ARCH-02 |
+| UF-004 | CODE-01 |
+| UF-005 | ARCH-03, DSP-01, CODE-02, QA-03 |
+| UF-006 | ARCH-04, DSP-05, CODE-06 |
+| UF-007 | ARCH-06, CODE-07 |
+| UF-008 | ARCH-07 |
+| UF-009 | FEAT-01, CODE-03, QA-01 |
+| UF-010 | ARCH-08, FEAT-06, UX-02 |
+| UF-011 | FEAT-15, UX-01, UX-10 |
+| UF-012 | FEAT-02, FEAT-03, FEAT-08, FEAT-10, UX-03 |
+| UF-013 | FEAT-07, CODE-05 |
+| UF-014 | ARCH-05, FEAT-04, FEAT-05, DSP-10 |
+| UF-015 | FEAT-11, HE-015 |
+| UF-016 | FEAT-09, DSP-12, HE-001, HE-014 |
+| UF-017 | ARCH-11, ARCH-12, DSP-04, HE-026 |
+| UF-018 | DSP-08, HE-013 |
+| UF-019 | FEAT-14, DSP-11, QA-09, HE-028 |
+| UF-020 | DSP-03 |
+| UF-021 | DSP-02, HE-011 |
+| UF-022 | DSP-06, DSP-07 |
+| UF-023 | HE-002, HE-003, HE-004, HE-012 |
+| UF-024 | HE-008, HE-009, HE-010 |
+| UF-025 | HE-005 |
+| UF-026 | HE-006, HE-007 |
+| UF-027 | DSP-09, CODE-04 |
+| UF-028 | CODE-10 |
+| UF-029 | FEAT-12, FEAT-13, CODE-09 |
+| UF-030 | UX-04 |
+| UF-031 | UX-05, UX-07 |
+| UF-032 | ARCH-10, UX-11, HE-017 |
+| UF-033 | UX-08, UX-09, HE-018, HE-019, HE-020, HE-027 |
+| UF-034 | HE-016, HE-022, HE-023, HE-024 |
+| UF-035 | UX-06, HE-021 |
+| UF-036 | HE-025 |
+| UF-037 | ARCH-09, QA-02, QA-08 |
+| UF-038 | QA-04, QA-05, QA-06, QA-07 |
+| UF-039 | CODE-08 |
+| UF-040 | N1 |
+| UF-041 | N2 |
+| UF-042 | Untested hardware and workflows |
