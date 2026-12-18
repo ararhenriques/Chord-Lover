@@ -1,0 +1,36 @@
+# Inert design only. Requires reviewed, independently staged, disposable host per job.
+name: Native candidate checks
+"on":
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Verified main SHA
+        type: string
+        required: true
+      candidate:
+        description: Assigned commit SHA
+        type: string
+        required: true
+      tree:
+        description: Assigned tree SHA
+        type: string
+        required: true
+permissions: {}
+jobs:
+  native:
+    if: ${{ false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [Debug, Release, ASan, TSan]
+    env:
+      CHORD_BASE: ${{ inputs.base }}
+      CHORD_TARGET: main
+      CHORD_CANDIDATE: ${{ inputs.candidate }}
+      EXPECTED_TREE: ${{ inputs.tree }}
+    steps:
+      - name: Run in preverified rootless checkout
+        shell: bash
+        run: bash tools/phase10/run-linux.sh "${{ matrix.lane }}"
