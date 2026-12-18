@@ -20,15 +20,42 @@ class Controls(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate.coverage(text.replace("Future expansion P4", "Approved P0"))
 
+    def test_plan(self):
+        text = (validate.DOC / "TEST_COVERAGE_MATRIX.md").read_text()
+        for ident, old, new in (
+                ("001", "Partial B", "Retired"), ("039", "Deferred", "Partial B"),
+                ("013", "Yes", "–"), ("027", "Release Device", "UI"),
+                ("025", "Partial NG", "Gap"), ("025", "Partial NG", "Partial R"),
+                ("042", " | Retired | –", " | Gap | –"), ("033", "Deferred", "Gap"),
+                ("F-10", "Bridge Device UI Time", "Bridge Device"),
+                ("P-03", "Yes", "–"), ("A-04", "Yes", "–"), ("T-04", "Yes", "–")):
+            row = next(line for line in text.splitlines() if line.startswith("| V2-" + ident + " "))
+            with self.subTest(ident=ident, change=new):
+                self.assertIn(old, row)
+                with self.assertRaises(ValueError):
+                    validate.coverage(text.replace(row, row.replace(old, new)))
+
     def test_inert(self):
-        source = (validate.HERE / "workflows/native.yml").read_text()
+        common = [("workflow_dispatch", "push"), ("false", "true"),
+                  ("permissions: {}", "permissions: write-all"),
+                  ("    if:", "    permissions: write-all\n    if:"),
+                  ("    if:", "    continue-on-error: true\n    if:"),
+                  ("ubuntu-24.04", "self-hosted"), ("shell: bash", "shell: sh"),
+                  ("bash tools/phase10/run-linux.sh", "echo")]
+        variants = {"native.yml": [(", Release", ""), ("fail-fast: false", "fail-fast: true")],
+                    "audit.yml": [("set -euo pipefail", "set -eu"), ("python3 -B", "echo")]}
         with TemporaryDirectory() as directory:
-            path = Path(directory) / "native.yml"
-            for old, new in (("workflow_dispatch", "push"), ("false", "true"),
-                             ("permissions: {}", "permissions: write-all"), (", Release", "")):
-                path.write_text(source.replace(old, new))
-                with self.subTest(change=new), self.assertRaises(ValueError):
-                    validate.workflow(path)
+            for name, cases in variants.items():
+                path = Path(directory) / name
+                source = (validate.HERE / "workflows" / name).read_text()
+                path.write_text(source)
+                validate.workflow(path)
+                for old, new in common + cases:
+                    with self.subTest(name=name, change=new):
+                        self.assertIn(old, source)
+                        path.write_text(source.replace(old, new))
+                        with self.assertRaises(ValueError):
+                            validate.workflow(path)
 
 
 if __name__ == "__main__":

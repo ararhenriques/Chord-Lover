@@ -24,24 +24,26 @@ def compare(directory, *inputs):
     def challenge(task, store, anchors, approval, **trusted):
         for check in task["checks"]:
             key = check["id"]
-            if key in ("smoke", "recordings") and check["mandatory"] and check["status"] == "passed":
+            if (key in ("smoke", "recordings") and check["status"] == "passed"
+                    and new.read(store[check["evidenceRefs"][0]])["result"] == "pass"):
                 observations = old.transfer(task, store, anchors, approval)
                 if (check["runIds"][0], key) not in observations:
                     raise AssertionError("baseline did not reproduce")
                 try:
                     verify(task, store, anchors, approval, **trusted)
                 except ValueError as error:
-                    if str(error) != "frozen checklist":
+                    barrier = "frozen checklist" if check["mandatory"] else "original observation"
+                    if str(error) != barrier:
                         raise AssertionError("unexpected refusal") from error
-                    print(key, "accepted by original, rejected by proposal")
-                    demonstrated.add(key)
+                    print(key, "accepted by original, rejected by", barrier)
+                    demonstrated.add((key, check["mandatory"]))
                     raise
                 raise AssertionError("proposal accepted a promoted skip")
         return verify(task, store, anchors, approval, **trusted)
 
     with patch.object(new, "transfer", challenge):
         new.Contracts().test_suite()
-    if demonstrated != {"smoke", "recordings"}:
+    if demonstrated != {(key, flag) for key in ("smoke", "recordings") for flag in (False, True)}:
         raise AssertionError("missing paired substitution")
 
 

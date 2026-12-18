@@ -12,7 +12,7 @@ index 81e43296fa217d3df8e8a8ce1e97b711ddcb644c..20e79687801b7671d20c5af1b31ba050
  python3 -B scripts/test_audit_evidence.py "$record"
  ```
 diff --git a/scripts/test_infrastructure_contracts.py b/scripts/test_infrastructure_contracts.py
-index 8596417070f2ffef4c8aff56be4b85a24e157a15..36904be5097d3431e67cda6fecc2c4be36b1b9b6 100644
+index 8596417070f2ffef4c8aff56be4b85a24e157a15..d65aff64b26e7138b94762f515ce07472274e9ec 100644
 --- a/scripts/test_infrastructure_contracts.py
 +++ b/scripts/test_infrastructure_contracts.py
 @@ -1,9 +1,10 @@
@@ -27,22 +27,58 @@ index 8596417070f2ffef4c8aff56be4b85a24e157a15..36904be5097d3431e67cda6fecc2c4be
  from graphlib import TopologicalSorter
  from hashlib import sha256
  from itertools import combinations
-@@ -112,7 +113,32 @@ def project(m, raw):
+@@ -112,17 +113,78 @@ def project(m, raw):
                  references=[m["manifestRef"]])
 
 
 -def transfer(t, store, anchors, approval):
 +def checklist(t):
 +    """Immutable inputs of the three-check exercise, excluding observations."""
-+    plan = {k: t[k] for k in ("repository", "id", "base", "scope", "objective", "milestone",
-+                              "claimant", "reviewer", "verifier", "criteria", "requirements",
-+                              "phaseAuthority", "decisions", "dependsOn", "paths")}
++    plan = {k: t[k] for k in ("schema", "repository", "id", "base", "taskType", "objective", "description",
++                              "workstream", "milestone", "priority", "scope", "exclusions", "paths", "resources",
++                              "role", "claimant", "reviewer", "verifier", "responsibilities", "criteria",
++                              "requirements", "phaseAuthority", "decisions", "dependsOn", "questions")}
++    plan["issue"] = t["coordination"]["issue"]
++    plan["deliverables"] = [{k: d[k] for k in ("id", "description", "pathOrReference", "required")}
++                            for d in t["deliverables"]]
 +    plan["checks"] = [{k: c[k] for k in ("id", "criterionIds", "mandatory", "procedure", "lane", "expected")}
 +                      for c in t["checks"]]
 +    return encode(plan)
 +
 +
-+def transfer(t, store, anchors, approval, *, frozen, original, original_digest, issued):
++def reconcile(t, approval, frozen, active_bytes, receipt, implementation):
++    """Replay the synthetic active receipt and compare the independently retained proposal."""
++    work = read(active_bytes)
++    prior = work["coordination"]["predecessor"]
++    if (confirm(work, prior, [active_bytes]) != receipt or t["coordination"]["predecessor"] != receipt
++            or t["revision"] != receipt["revision"] + 1 or work["status"] != "active"
++            or t["status"] != "review" or t["latestTransition"]["from"] != "active"
++            or t["latestTransition"]["to"] != "review"):
++        raise ValueError("authorized revision")
++    if checklist(work) != frozen or work["candidate"] != approval:
++        raise ValueError("active plan")
++    roles = t["responsibilities"]
++    actors = [entry["actor"] for entry in roles.values()]
++    if (any(len({a[k] for a in actors}) != len(actors) for k in ("id", "sessionId"))
++            or any(r["actor"]["role"] != r["role"] for r in roles.values())
++            or roles["implementation"]["actor"] != t["claimant"]
++            or roles["review"]["actor"] != t["reviewer"] or roles["verification"]["actor"] != t["verifier"]
++            or roles["coordination"]["actor"] != t["coordination"]["term"]["coordinator"]):
++        raise ValueError("responsibilities")
++    grant = work["coordination"]["grant"]
++    if (grant["status"] != "active" or grant["workerSession"] != t["claimant"]["sessionId"]
++            or t["coordination"]["grant"] != dict(grant, status="spent", carriedByRevision=t["revision"])):
++        raise ValueError("grant mismatch")
++    records = t["implementation"]
++    if (encode(records) != implementation or len(records) != 1 or records[0]["status"] != "committed"
++            or records[0]["sourceCommit"] != approval["sourceCommit"]
++            or records[0]["treeCommit"] != approval["treeCommit"]
++            or records[0]["commits"] != [approval["sourceCommit"]]):
++        raise ValueError("implementation identity")
++
++
++def transfer(t, store, anchors, approval, *, frozen, original, original_digest, issued,
++             active_bytes, receipt, implementation, review_receipt):
 +    """One synthetic Linux handoff. Supply trusted inputs outside the received packet."""
 +    if digest(original) != original_digest:
 +        raise ValueError("original audit digest")
@@ -59,9 +95,13 @@ index 8596417070f2ffef4c8aff56be4b85a24e157a15..36904be5097d3431e67cda6fecc2c4be
 +    if set(store) != set(issued) or set(anchors) != set(issued):
 +        raise ValueError("manifest inventory")
      TASK.validate(t)
-     actors = [t[k] for k in ("claimant", "reviewer", "verifier")]
-     if any(len({a[k] for a in actors}) != 3 for k in ("id", "sessionId")):
-@@ -123,6 +149,8 @@ def transfer(t, store, anchors, approval):
+-    actors = [t[k] for k in ("claimant", "reviewer", "verifier")]
+-    if any(len({a[k] for a in actors}) != 3 for k in ("id", "sessionId")):
+-        raise ValueError("self-review")
++    reconcile(t, approval, frozen, active_bytes, receipt, implementation)
+     if approval != t["candidate"]:
+         raise ValueError("obsolete approval")
+     runs, refs, seen, observations = {}, {}, set(), set()
      checks = {c["id"]: c for c in t["checks"]}
      for row in t["evidence"]:
          ref, = row["references"]
@@ -70,7 +110,7 @@ index 8596417070f2ffef4c8aff56be4b85a24e157a15..36904be5097d3431e67cda6fecc2c4be
          raw = store[ref]
          m = read(raw)
          MANIFEST.validate(m)
-@@ -136,7 +164,35 @@ def transfer(t, store, anchors, approval):
+@@ -136,7 +198,35 @@ def transfer(t, store, anchors, approval):
              raise ValueError("duplicate observation")
          seen.add(eid)
          observations.add((rid, cid))
@@ -85,7 +125,7 @@ index 8596417070f2ffef4c8aff56be4b85a24e157a15..36904be5097d3431e67cda6fecc2c4be
 +                or m["environment"]["platform"] != env["system"]
 +                or m["candidate"]["targetTip"] != t["base"] or m["candidate"]["target"] != env["target"]
 +                or any(m["candidate"][k] != approval[k] for k in ("checklistDigest", "dependencySnapshotDigest"))
-+                or m["task"]["revision"] != t["revision"] - 1 or m["task"]["repository"] != t["repository"]
++                or m["task"]["revision"] != receipt["revision"] or m["task"]["repository"] != t["repository"]
 +                or any(m["task"][key+"Ids"] != [a["id"] for a in t[field]]
 +                       for key, field in (("decision", "decisions"), ("requirement", "requirements"),
 +                                          ("phaseAuthority", "phaseAuthority")))):
@@ -106,7 +146,7 @@ index 8596417070f2ffef4c8aff56be4b85a24e157a15..36904be5097d3431e67cda6fecc2c4be
          status = {"pass": "passed", "fail": "failed"}.get(m["result"], m["result"])
          if (m["task"]["id"] != t["id"] or m["candidate"]["sourceSha"] != approval["sourceCommit"]
                  or m["candidate"]["treeSha"] != approval["treeCommit"] or m["candidate"]["id"] != approval["id"]
-@@ -145,6 +201,8 @@ def transfer(t, store, anchors, approval):
+@@ -145,8 +235,13 @@ def transfer(t, store, anchors, approval):
                  or check["reason"] != m.get("gapReason") or check["lane"] != m["check"]["lane"]
                  or check["runIds"] != [rid] or check["evidenceRefs"] != [ref]):
              raise ValueError("unacceptable result")
@@ -114,8 +154,13 @@ index 8596417070f2ffef4c8aff56be4b85a24e157a15..36904be5097d3431e67cda6fecc2c4be
 +        raise ValueError("missing manifest")
      if {cid for _, cid in observations} != checks.keys():
          raise ValueError("missing check")
++    # Compare the complete modeled review after specific observation checks.
++    if confirm(t, receipt, [encode(t)]) != review_receipt:
++        raise ValueError("review receipt")
      return observations
-@@ -327,30 +385,44 @@ class Contracts(unittest.TestCase):
+
+
+@@ -327,30 +422,60 @@ class Contracts(unittest.TestCase):
          self.assertNotEqual(digest(b"60 63 67\n"), PITCH["artifacts"][0]["digest"])
 
      def test_suite(self):
@@ -157,17 +202,37 @@ index 8596417070f2ffef4c8aff56be4b85a24e157a15..36904be5097d3431e67cda6fecc2c4be
 +            t["checks"].append(dict(id=cid, criterionIds=["AC-1"], lane="Linux", mandatory=required,
 +                                    procedure="bash scripts/cloud-setup.sh --audit", expected=expectation,
 +                                    status="planned", reason=None, runIds=[], evidenceRefs=[]))
++        t["deliverables"][0].update(pathOrReference="synthetic://audit/packet", description=t["objective"])
 +        frozen = checklist(t)
 +        t["candidate"]["checklistDigest"] = digest(frozen)
 +        approved = deepcopy(t["candidate"])
++        # Model external records before projecting any observations.
++        work = deepcopy(t)
++        work.update(revision=4, status="active", implementation=[], evidence=[])
++        work["latestTransition"].update({"from": "claimed", "to": "active", "at": "2026-12-16T15:30:00Z"})
++        work["coordination"]["predecessor"]["revision"] = 3
++        work["coordination"]["predecessor"]["reference"] = "synthetic://receipts/CL-9003/3"
++        work["coordination"]["operation"].update(id="active-4", intentRef="synthetic://intent/active-4")
++        grant = work["coordination"]["grant"]
++        grant.update(status="active", carriedByRevision=4)
++        work["deliverables"][0]["status"] = "planned"
++        anchor = confirm(work, work["coordination"]["predecessor"], [encode(work)])
++        self.assertTrue(active(work, anchor, anchor, work["claimant"]["sessionId"], None,
++                               [work["coordination"]["term"]["sessionId"]], True, grant))
++        active_bytes = encode(work)
++        implementation = encode(t["implementation"])
          store, anchors = {}, {}
 -        for cid, expected in (("native", "PASS"), ("smoke", "SKIPPED")):
 +        for cid, expected in (("native", "PASS"), ("smoke", "SKIPPED"), ("recordings", "SKIPPED")):
              actual = run["checks"][cid]
              self.assertEqual(actual["status"], expected)
              m = deepcopy(PITCH)
-@@ -365,7 +437,7 @@ class Contracts(unittest.TestCase):
-             m["task"].update(id=t["id"], revision=t["revision"]-1, phaseAuthorityIds=["INFRA-PLAN-7.3"],
+@@ -362,10 +487,10 @@ class Contracts(unittest.TestCase):
+                      result=expected.lower(), outcome=actual["reason"], exitCode=actual.get("exit"),
+                      fixtures=[], artifacts=[], limitations=["Synthetic transfer of Linux subset only."],
+                      applicability="Only the named check in the Linux audit.")
+-            m["task"].update(id=t["id"], revision=t["revision"]-1, phaseAuthorityIds=["INFRA-PLAN-7.3"],
++            m["task"].update(id=t["id"], revision=anchor["revision"], phaseAuthorityIds=["INFRA-PLAN-7.3"],
                               requirementIds=[], decisionIds=["INF-001"])
              m["candidate"].update(id=candidate["id"], sourceSha=env["head"], treeSha=env["tree"],
 -                                  target=env["target"], targetTip=env["fetched"])
@@ -175,7 +240,7 @@ index 8596417070f2ffef4c8aff56be4b85a24e157a15..36904be5097d3431e67cda6fecc2c4be
              m["environment"].update(platform=env["system"], configuration="Linux audit",
                                      versions=[env["tools"][k]["version"] for k in ("g++", "godot")]
                                      if RECORD else ["synthetic"], workspaceRef=locator)
-@@ -377,15 +449,14 @@ class Contracts(unittest.TestCase):
+@@ -377,61 +502,134 @@ class Contracts(unittest.TestCase):
              if RECORD:
                  m["artifacts"].append(dict(id=rid, reference=m["runRef"], digest=digest(raw),
                                             custodian="synthetic:operator", retention="Hold for review"))
@@ -189,23 +254,68 @@ index 8596417070f2ffef4c8aff56be4b85a24e157a15..36904be5097d3431e67cda6fecc2c4be
 -                                    procedure=m["check"]["procedure"][0], expected=actual["expected"],
 -                                    status="passed" if cid == "native" else "skipped", reason=m.get("gapReason"),
 -                                    runIds=[rid], evidenceRefs=[ref]))
+-        # Reconstruct the pre-run snapshot. Simulate one supervised action and spent grant.
+-        work = deepcopy(t)
+-        work.update(revision=4, status="active", implementation=[], evidence=[])
+-        work["latestTransition"].update({"from": "claimed", "to": "active", "at": "2026-12-16T15:30:00Z"})
+-        work["coordination"]["predecessor"]["revision"] = 3
+-        work["coordination"]["predecessor"]["reference"] = "synthetic://receipts/CL-9003/3"
+-        work["coordination"]["operation"].update(id="active-4", intentRef="synthetic://intent/active-4")
+-        grant = work["coordination"]["grant"]
+-        grant.update(status="active", carriedByRevision=4)
+-        work["deliverables"][0].update(status="planned", pathOrReference="synthetic://audit/packet")
+-        for check in work["checks"]:
+-            check.update(status="planned", runIds=[], evidenceRefs=[], reason=None)
+-        anchor = confirm(work, work["coordination"]["predecessor"], [encode(work)])
+-        self.assertTrue(active(work, anchor, anchor, work["claimant"]["sessionId"], None,
+-                               [work["coordination"]["term"]["sessionId"]], True, grant))
 +            check = next(c for c in t["checks"] if c["id"] == cid)
 +            check.update(status="passed" if cid == "native" else "skipped", reason=m.get("gapReason"),
 +                         runIds=[rid], evidenceRefs=[ref])
-         # Reconstruct the pre-run snapshot. Simulate one supervised action and spent grant.
-         work = deepcopy(t)
-         work.update(revision=4, status="active", implementation=[], evidence=[])
-@@ -408,30 +479,83 @@ class Contracts(unittest.TestCase):
+         review = advance(work, anchor, "review")
+         review.update(checks=t["checks"], evidence=t["evidence"], implementation=t["implementation"])
+         review["latestTransition"]["at"] = "2026-12-16T15:40:00Z"
+         review["coordination"]["grant"].update(status="spent", carriedByRevision=5)
          review["deliverables"][0]["status"] = "delivered"
-         confirm(review, anchor, [encode(review)])
+-        confirm(review, anchor, [encode(review)])
++        review_receipt = confirm(review, anchor, [encode(review)])
          t = review
 -        approved = deepcopy(t["candidate"])
 -        self.assertEqual(transfer(read(encode(t)), store, anchors, approved), {(rid, "native"), (rid, "smoke")})
 +        verify = partial(transfer, frozen=frozen, original=original, original_digest=original_digest,
-+                         issued=anchors.copy())
++                         issued=anchors.copy(), active_bytes=active_bytes, receipt=deepcopy(anchor),
++                         implementation=implementation, review_receipt=review_receipt)
 +        self.assertEqual(verify(read(encode(t)), store, anchors, approved),
 +                         {(rid, "native"), (rid, "smoke"), (rid, "recordings")})
          print("Transfer", rid, anchors)
++
++        # Keep approved candidate, issued manifests and external records unchanged.
++        def reject(reason, mutate):
++            bad = deepcopy(t)
++            mutate(bad)
++            TASK.validate(bad)
++            with self.assertRaisesRegex(ValueError, reason):
++                verify(bad, store, anchors, approved)
++
++        reject("frozen checklist", lambda b: b.update(exclusions=["Other exclusions."]))
++        reject("frozen checklist", lambda b: b.update(paths=["elsewhere/"]))
++        reject("frozen checklist", lambda b: b.update(scope="Other work."))
++        reject("frozen checklist", lambda b: b["responsibilities"]["review"].update(actor=b["claimant"]))
++        for role in t["responsibilities"]:
++            reject("frozen checklist", lambda b: b["responsibilities"][role].update(duties=["Other duties."]))
++        for change in (dict(sourceCommit="0"*40), dict(treeCommit="0"*40), dict(commits=["0"*40]),
++                       dict(branch="other"), dict(pullRequest=None)):
++            reject("implementation identity", lambda b: b["implementation"][0].update(change))
++        reject("implementation identity", lambda b: b.update(implementation=[]))
++        reject("authorized revision", lambda b: b.update(revision=b["revision"] + 1))
++        reject("authorized revision", lambda b: b["coordination"]["predecessor"].update(digest=digest(b"x")))
++        reject("review receipt", lambda b: b["latestTransition"].update(reason="rewritten"))
++        with self.assertRaisesRegex(ValueError, "authorized revision"):
++            verify(t, store, anchors, approved, receipt=dict(anchor, revision=3))
++        with self.assertRaisesRegex(ValueError, "authorized revision"):
++            verify(t, store, anchors, approved, active_bytes=encode(dict(work, exclusions=["Other."])))
++        with self.assertRaisesRegex(ValueError, "review receipt"):
++            verify(t, store, anchors, approved, review_receipt=dict(review_receipt, digest=digest(b"x")))
 +
 +        # Change packet, projection and adjacent hashes together. Each independent barrier must work.
 +        def substitute(index, error, mutate):
@@ -244,7 +354,14 @@ index 8596417070f2ffef4c8aff56be4b85a24e157a15..36904be5097d3431e67cda6fecc2c4be
 +        substitute(0, "frozen control", lambda c, m: m["check"].update(controls=[]))
 +        substitute(1, "inconsistent execution", lambda c, m: m.update(runRef="synthetic://other"))
 +        substitute(0, "frozen checklist", lambda c, m: c.update(mandatory=False))
-+        for key in ("native", "smoke", "recordings"):
++        for index, key in enumerate(("native", "smoke", "recordings")):
++            ref_to_drop, = t["checks"][index]["evidenceRefs"]
++            with self.assertRaisesRegex(ValueError, "manifest inventory"):
++                verify(t, {k: value for k, value in store.items() if k != ref_to_drop}, anchors, approved)
++            fewer = deepcopy(t)
++            del fewer["checks"][index]
++            with self.assertRaisesRegex(ValueError, "frozen checklist"):
++                verify(fewer, store, anchors, approved)
 +            reduced = deepcopy(run)
 +            del reduced["checks"][key]
 +            with self.assertRaisesRegex(ValueError, "original audit digest"):
@@ -288,7 +405,7 @@ index 8596417070f2ffef4c8aff56be4b85a24e157a15..36904be5097d3431e67cda6fecc2c4be
          self.assertFalse(MANIFEST.is_valid(dict(m, result="pass")))
          self.assertFalse(MANIFEST.is_valid(dict(m, result="unsupported")))
          self.assertFalse(MANIFEST.is_valid(dict(m, exitCode=0)))
-@@ -447,5 +571,8 @@ class Contracts(unittest.TestCase):
+@@ -447,5 +645,8 @@ class Contracts(unittest.TestCase):
 
  if __name__ == "__main__":
      if len(sys.argv) > 1:
