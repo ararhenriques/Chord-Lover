@@ -13,6 +13,7 @@ PLAN = ROOT / "docs/planning"
 INFRA = "8d821bb0b98a687b0857b1e9ee28b07940a14b5b"
 ROLES = "008361fee1438a8e5a60053dd0e993b695cd32ad"
 REVIEW = "145671a7072dde5d21a8e668723076d34e814b4b"
+BASELINE = "cc606d6e77a8192271a523ac440d42b0016c4b32"
 REQ = r"V2-(?:[A-Z]-\d{2}|\d{3})"
 SOURCE = r"(?:UF|HE|OD)-\d{3}"
 ROUTES = set("Build Core UI Bridge Signal Pitch Time Take Store MIDI Library Touch Load Device Ear Release".split())
@@ -75,20 +76,47 @@ def finding_index(text):
     require(sorted(actual) == sorted(expected.items()), "audit to finding mismatch")
 
 
+def baseline(name):
+    """Read the immutable #42 inputs independently of the working files."""
+    return subprocess.check_output(["git", "--no-replace-objects", "cat-file", "blob",
+                                    BASELINE + ":" + name], cwd=ROOT)
+
+
+def coverage_plan():
+    # Freeze #42's routes, assertion sources and human prompts with the review deltas.
+    original = rows(baseline("docs/engineering/TEST_COVERAGE_MATRIX.md").decode(), REQ)
+    plan = {key: columns[3:6] for key, columns in original.items()}
+    plan["V2-025"][1] = "Partial NG"
+    plan["V2-F-10"][0] = "Bridge Device UI Time"
+    for key in ("V2-P-03", "V2-A-04", "V2-T-04"):
+        plan[key][2] = "Yes"
+    return plan
+
+
 def coverage(text):
     finding_index(text)
     spec, links, gates = authorities()
     matrix = rows(text, REQ)
     require(matrix.keys() == spec.keys(), f"requirement delta {matrix.keys() ^ spec.keys()}")
+    plan = coverage_plan()
+    require(plan.keys() == spec.keys(), "review coverage plan against changed requirements")
     counts = Counter()
     for ident, row in matrix.items():
         status, gate, sources, routes, current, judgment, trial = row
         require(status == spec[ident][0] and gate == gates[ident], "scope or gate " + ident)
         require(sources == (", ".join(sorted(links[ident])) or "—"), "trace " + ident)
-        require(routes and set(routes.split()) <= ROUTES, "route " + ident)
-        require(judgment in {"Yes", "–"} and len(trial) >= 20, "missing trial " + ident)
-        require(current in {"Gap", "Deferred", "Retired"} or re.fullmatch(r"Partial [BNGDIWR]+", current),
-                "coverage " + ident)
+        expected_routes, evidence, human = plan[ident]
+        require(sorted(routes.split()) == sorted(expected_routes.split()) and set(routes.split()) <= ROUTES,
+                "route " + ident)
+        require(judgment == human, "human judgment " + ident)
+        require(len(trial) >= 20, "missing trial " + ident)
+        if status.startswith("Superseded"):
+            require(current == "Retired", "retirement " + ident)
+        elif gate not in {"M0", "M1", "M2", "M3", "M4", "M6"}:
+            require(current == "Deferred", "deferral " + ident)
+        else:
+            require(current == "Gap" or re.fullmatch(r"Partial [BNGDIWR]+", current), "allocation " + ident)
+        require(current == evidence, "assertion sources " + ident)
         counts[current.split()[0]] += 1
     return counts
 
@@ -112,14 +140,23 @@ def references(path):
 
 
 def workflow(path):
-    document = yaml.safe_load(path.read_text())
+    require(path.name in {"native.yml", "audit.yml"}, "unknown template")
+    raw = path.read_bytes()
+    # No unreviewed overrides, duplicate keys, shell substitutions or new steps.
+    expected = baseline("tools/phase10/workflows/" + path.name)
+    require(raw == expected, "template differs from reviewed payload " + path.name)
+    document = yaml.safe_load(raw)
     require(set(document["on"]) == {"workflow_dispatch"} and document["permissions"] == {}, "trigger/access")
     job, = document["jobs"].values()
-    require(job["if"] == "${{ false }}" and "timeout-minutes" in job, "inactive guard")
+    require(job.get("permissions", document["permissions"]) == {} and job["runs-on"] == "ubuntu-24.04",
+            "job access or runner")
+    require(job["if"] == "${{ false }}" and not job.get("continue-on-error"), "inactive guard or failure policy")
     if path.stem == "native":
+        require(job["strategy"]["fail-fast"] is False, "fail-fast")
         require(job["strategy"]["matrix"]["lane"] == ["Debug", "Release", "ASan", "TSan"], "native matrix")
     for step in job["steps"]:
-        require("uses" not in step, "unexpected dependency")
+        require(step["shell"] == "bash" and "uses" not in step and not step.get("continue-on-error"),
+                "unexpected step")
         subprocess.run(["bash", "-n"], input=step["run"], text=True, check=True)
 
 
@@ -127,8 +164,10 @@ if __name__ == "__main__":
     matrix = (DOC / "TEST_COVERAGE_MATRIX.md").read_text()
     print("92 requirements, 27 OD, 42 UF, 28 HE", dict(coverage(matrix)))
     print("References", sum(references(DOC / (name + ".md")) for name in FILES))
+    require({p.name for p in (HERE / "workflows").iterdir()} == {"native.yml", "audit.yml"}, "templates")
+    require(not (ROOT / ".github/workflows").exists(), "unexpected workflow discovery directory")
     for name in ("native", "audit"):
         workflow(HERE / "workflows" / (name + ".yml"))
     for name in ("run-linux", "replay-proposals"):
         subprocess.run(["bash", "-n", HERE / (name + ".sh")], check=True)
-    print("Inactive workflow shape and shell syntax checked. Run actionlint separately.")
+    print("Inactive workflow settings, exact payloads and shell syntax checked. Run actionlint separately.")

@@ -13,7 +13,7 @@ if [[ $# == 2 ]]; then
 fi
 out=$(mktemp -d /tmp/chord-proposals.XXXXXXXX)
 echo "Retaining disposable copies in $out"
-for variant in original schema a32 combined; do
+for variant in schema original a32 combined; do
     copy="$out/$variant"
     mkdir "$copy"
     git archive "$pin" | tar -x -C "$copy"
@@ -29,6 +29,9 @@ for variant in original schema a32 combined; do
         python3 -B scripts/test_infrastructure_contracts.py
         if [[ -f scripts/test_scheduled_phases.py ]]; then
             python3 -B scripts/test_scheduled_phases.py
+        else
+            # Run the identical probes using the legacy archive's own reader and data.
+            (cd scripts && python3 -B - --legacy < "$out/schema/scripts/test_scheduled_phases.py")
         fi
         if [[ $# == 2 && ( $variant == a32 || $variant == combined ) ]]; then
             python3 -B scripts/test_infrastructure_contracts.py "$1" "$2"

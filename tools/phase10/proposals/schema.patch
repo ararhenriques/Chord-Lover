@@ -1,54 +1,131 @@
 diff --git a/docs/infrastructure/TASK_SCHEMA.json b/docs/infrastructure/TASK_SCHEMA.json
-index fcdf2779551608265c724ba87da25083e01ecae9..76c6b1fff6ae359a50c7353f5a17feb453c6c8c3 100644
+index fcdf2779551608265c724ba87da25083e01ecae9..c386e164a6a2e3c16b0e317803eb60df3720498c 100644
 --- a/docs/infrastructure/TASK_SCHEMA.json
 +++ b/docs/infrastructure/TASK_SCHEMA.json
-@@ -90,7 +90,7 @@
+@@ -90,7 +90,11 @@
      },
      "milestone": {
        "type": "string",
 -      "pattern": "^(M[0-6]|PHASE-7\\.[1-7]|UNSCHEDULED)$"
-+      "pattern": "^(M[0-6]|PHASE-7\\.[1-7]|PHASE-(8|9|10)|UNSCHEDULED)$"
++      "enum": [
++        "M0", "M1", "M2", "M3", "M4", "M5", "M6",
++        "PHASE-7.1", "PHASE-7.2", "PHASE-7.3", "PHASE-7.4", "PHASE-7.5", "PHASE-7.6", "PHASE-7.7",
++        "PHASE-8", "PHASE-9", "PHASE-10", "UNSCHEDULED"
++      ]
      },
      "priority": {
        "enum": ["P0", "P1", "P2", "P3", "P4"]
 diff --git a/scripts/test_scheduled_phases.py b/scripts/test_scheduled_phases.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..be61faafb272c34211654bc02a234504072c3027
+index 0000000000000000000000000000000000000000..76838d6ccef3ea49496ccf07ad3786907c08a2b2
 --- /dev/null
 +++ b/scripts/test_scheduled_phases.py
-@@ -0,0 +1,35 @@
-+"""Offline v2 reader compatibility. Run in the patched #35 checkout."""
+@@ -0,0 +1,108 @@
++"""Offline v2 reader compatibility. Use --legacy only on the original schema."""
 +from copy import deepcopy
++import sys
 +import unittest
 +
-+from test_infrastructure_contracts import EXAMPLES, TASK, encode, read
++from test_infrastructure_contracts import DOC, EXAMPLES, TASK, advance, confirm, encode, read
++
++LEGACY = [f"M{i}" for i in range(7)] + [f"PHASE-7.{i}" for i in range(1, 8)] + ["UNSCHEDULED"]
++PHASES = ["PHASE-8", "PHASE-9", "PHASE-10"]
++PIN = "8d821bb0b98a687b0857b1e9ee28b07940a14b5b"
++PLAN = "INFRASTRUCTURE_IMPLEMENTATION_PLAN.md"
++
++
++def projection(task, phase):
++    """Exercise one synthetic consumer with independent phase and source pins."""
++    TASK.validate(task)
++    authority, = task["phaseAuthority"]
++    key = "INFRA-PLAN-" + phase
++    if (task["milestone"] != "PHASE-" + phase or authority["id"] != key
++            or authority["revision"] != PIN
++            or authority["uri"] != "docs/infrastructure/" + PLAN + "#exit-and-later-phases"
++            or task["criteria"][0]["authorityRefs"] != [key]):
++        raise ValueError("stale phase authority")
++    return task["milestone"]
 +
 +
 +class Schedule(unittest.TestCase):
++    legacy = False
++
 +    def test_full_records(self):
 +        self.assertEqual(len(EXAMPLES), 7)
++        if not self.legacy:
++            self.assertCountEqual(TASK.schema["properties"]["milestone"]["enum"], LEGACY + PHASES)
 +        for task in EXAMPLES:
 +            original = encode(task)
 +            TASK.validate(read(original))
-+            for label in ([f"M{i}" for i in range(7)] + [f"PHASE-7.{i}" for i in range(1, 8)]
-+                          + ["UNSCHEDULED", "PHASE-8", "PHASE-9", "PHASE-10"]):
++            for label in LEGACY + PHASES:
 +                with self.subTest(task=task["id"], milestone=label):
-+                    TASK.validate(dict(task, milestone=label))
-+            for label in ("PHASE-7.8", "PHASE-08", "PHASE-8.1", "PHASE-11", "M7", "10", "phase-9"):
-+                self.assertFalse(TASK.is_valid(dict(task, milestone=label)))
++                    supported = not self.legacy or label in LEGACY
++                    self.assertEqual(TASK.is_valid(dict(task, milestone=label)), supported)
++                    # The old Python regex accepts a final LF on legacy labels only.
++                    self.assertEqual(TASK.is_valid(dict(task, milestone=label + "\n")),
++                                     self.legacy and label in LEGACY)
++                    for bad in (label + " ", label + "\t", label + "\r\n", " " + label,
++                                label + "\u00a0", label[:1] + "\x00" + label[1:],
++                                label[:1] + "\n" + label[1:], label + "\u2028"):
++                        self.assertFalse(TASK.is_valid(dict(task, milestone=bad)), repr(bad))
++            for bad in ("PHASE-7.8", "PHASE-08", "PHASE-8.1", "PHASE-11", "M7", "10",
++                        "phase-9", "PHASE-10x", "", None, 10, True, ["M0"], {}):
++                self.assertFalse(TASK.is_valid(dict(task, milestone=bad)), repr(bad))
 +            self.assertEqual(encode(task), original)
++
++    def test_phase_receipts(self):
++        for phase in ("8", "9", "10"):
++            t = deepcopy(EXAMPLES[0])
++            t.update(status="intake", revision=1, milestone="PHASE-" + phase)
++            t["coordination"].update(predecessor=None, operation=dict(
++                id="create-" + phase, intentRef="synthetic://create/" + phase, reason="intake"))
++            t["latestTransition"].update({"from": None, "to": "intake", "reason": "intake",
++                                          "at": "2026-12-16T15:05:00Z"})
++            section = (DOC / PLAN).read_text().split("## Exit and later phases")[1]
++            topic, = [line.split("|")[2].strip() for line in section.splitlines()
++                      if line.startswith("| " + phase + " |")]
++            key = "INFRA-PLAN-" + phase
++            t["phaseAuthority"][0].update(id=key, revision=PIN, applicability=topic,
++                                         uri="docs/infrastructure/" + PLAN + "#exit-and-later-phases")
++            t["criteria"][0].update(statement="Demonstrate synthetic scheduling for " + topic,
++                                    authorityRefs=[key])
++            if self.legacy:
++                self.assertFalse(TASK.is_valid(t))
++                continue
++            first = confirm(t, None, [encode(t)])
++            ready = advance(t, first, "ready")
++            ready["latestTransition"]["at"] = "2026-12-16T15:10:00Z"
++            self.assertEqual(confirm(ready, first, [encode(ready)])["revision"], 2)
++            for record in (t, ready):
++                self.assertEqual(projection(read(encode(record)), phase), "PHASE-" + phase)
++            for change in (dict(revision="0"*40), dict(id="INFRA-PLAN-7.3")):
++                stale = deepcopy(ready)
++                stale["phaseAuthority"][0].update(change)
++                with self.assertRaisesRegex(ValueError, "stale phase authority"):
++                    projection(stale, phase)
++            with self.assertRaisesRegex(ValueError, "stale predecessor"):
++                confirm(ready, dict(first, digest="sha256:" + "0"*64), [encode(ready)])
 +
 +    def test_guards(self):
 +        done = deepcopy(EXAMPLES[4])
-+        done["milestone"] = "PHASE-10"
++        if not self.legacy:
++            done["milestone"] = "PHASE-10"
 +        TASK.validate(done)
-+        for bad in (dict(priority="High"), dict(risk="high"), dict(schema=3),
-+                    dict(requirements=[], phaseAuthority=[])):
++        for bad in (dict(priority="High"), dict(risk="high"), dict(schema=3), dict(revision=1),
++                    dict(requirements=[], phaseAuthority=[]), dict(completion=None)):
 +            self.assertFalse(TASK.is_valid(dict(done, **bad)))
 +        for status in ("skipped", "blocked", "failed"):
 +            done["checks"][0]["status"] = status
 +            self.assertFalse(TASK.is_valid(done))
++        dependency = deepcopy(EXAMPLES[1])
++        del dependency["dependsOn"][0]["doneRevision"]
++        self.assertFalse(TASK.is_valid(dependency))
++        self.assertFalse(TASK.is_valid(dict(EXAMPLES[3], block=None)))
++        self.assertFalse(TASK.is_valid(dict(EXAMPLES[5], reopen=None)))
 +
 +
 +if __name__ == "__main__":
++    if "--legacy" in sys.argv:
++        Schedule.legacy = True
++        sys.argv.remove("--legacy")
 +    unittest.main(verbosity=2)
